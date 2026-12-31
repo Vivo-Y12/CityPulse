@@ -36,7 +36,7 @@ function fireSideTex(){return sideTexture(function(x,w,h){
 });}
 function garbageSideTex(){return sideTexture(function(x,w,h){
   x.fillStyle='#cfd8c8';x.fillRect(0,0,w,h);
-  x.fillStyle='#2e5a34';x.font='900 34px Arial';x.textAlign='center';x.fillText('ALDENBURY COUNCIL',w/2,48);
+  x.fillStyle='#2e5a34';x.font='900 34px Arial';x.textAlign='center';x.fillText('CITYPULSE COUNCIL',w/2,48);
   x.font='700 24px Arial';x.fillText('♻  keeping our streets clean',w/2,92);
 });}
 function vanSideTex(txt,bg,fg){return sideTexture(function(x,w,h){
@@ -142,7 +142,7 @@ function buildVehicleMesh(v){
       boxMesh(L*0.5,0.14,0.9,pmat(0x8f959c),-L*0.12,3.55,0,g);
       makeLightbar(g,L/2-1.1,2.85,0,1.5);
     }
-    if(type==='lorry')sideStripe(v,L*0.64,W,1.85,vanSideTex(v.cargoTxt||'ALDENBURY GOODS','#f0ead8','#7a3b2e'),1.15);
+    if(type==='lorry')sideStripe(v,L*0.64,W,1.85,vanSideTex(v.cargoTxt||'CITYPULSE GOODS','#f0ead8','#7a3b2e'),1.15);
     addWheels(v,L,W,1.25,0.33);addVehicleLights(v,L,W,1.05);
     v.length=L;v.width=W;
   }else{ /* car / taxi / police - modern hatch / sedan / SUV bodies, metallic paint */
@@ -655,9 +655,9 @@ function spawnTrafficAndParked(){
   var nTaxi=1+dens;
   var i;
   for(i=0;i<nCars;i++)spawnAIVehicle('car');
-  for(i=0;i<nVans;i++)spawnAIVehicle('van',undefined,{cargoTxt:pickR(['PARCEL POST','ALDENBURY GOODS','FRESH FOOD','MARKET FRESH'])});
+  for(i=0;i<nVans;i++)spawnAIVehicle('van',undefined,{cargoTxt:pickR(['PARCEL POST','CITYPULSE GOODS','FRESH FOOD','MARKET FRESH'])});
   for(i=0;i<nTaxi;i++){var tx=spawnAIVehicle('taxi',0x1c1c1e);tx.hasAI=true;}
-  spawnAIVehicle('lorry',undefined,{cargoTxt:'ALDENBURY GOODS'});
+  spawnAIVehicle('lorry',undefined,{cargoTxt:'CITYPULSE GOODS'});
   /* buses */
   var b1=spawnAIVehicle('bus',0xc8102e,{loopFwd:true});b1.maxSpeed=10;
   /* place bus 1 on High Street eastbound properly */
@@ -704,7 +704,7 @@ function spawnTrafficAndParked(){
 function applyTrafficDensity(){
   var dens=G.trafficDensity||2;
   var targets={car:dens===1?14:(dens===3?33:23),van:dens===1?2:(dens===3?6:4),taxi:1+dens};
-  var vanTxts=['PARCEL POST','ALDENBURY GOODS','FRESH FOOD','MARKET FRESH'];
+  var vanTxts=['PARCEL POST','CITYPULSE GOODS','FRESH FOOD','MARKET FRESH'];
   ['car','van','taxi'].forEach(function(tp){
     var list=vehicles.filter(function(x){
       return x.type===tp&&x.mode==='ai'&&!x.playerOwned&&!(EV.jam&&EV.jam.veh===x);

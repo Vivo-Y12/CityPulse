@@ -766,7 +766,7 @@ function startGame(){
   camYaw=-0.65;camPitch=0.34;camDist=7.5;
   camTargetSmooth.copy(playerPos());
   generateOffer();
-  showTicker('👋 Welcome to Aldenbury! Stroll with WASD, hop in a car with E, earn £ with the job card.',9);
+  showTicker('👋 Welcome to CityPulse Game! Stroll with WASD, hop in a car with E, earn £ with the job card.',9);
   updateTouchMode();
   P.interactDirty=true;
 }
@@ -1012,7 +1012,7 @@ function loop(now){
   renderFrame(); /* reflections -> HDR scene -> bloom composite (direct render at low quality) */
 }
 /* ---------- persistent progress (localStorage) ---------- */
-var SAVE_KEY='aldenbury-save-v1',saveTimer=5;
+var SAVE_KEY='citypulse-save-v1',saveTimer=5;
 function saveProgress(){
   if(!G.started&&!PLAYER_GROUP)return;
   try{
@@ -1064,7 +1064,7 @@ function initGame(){
   spawnTrafficAndParked();
   spawnPeds();
   createPlayer();
-  if(loadProgress()){el('btnPlay').textContent='\u25B6 Continue Aldenbury';applyQuality(detectQuality());}
+  if(loadProgress()){el('btnPlay').textContent='\u25B6 Continue CityPulse Game';applyQuality(detectQuality());}
   PLAYER_POS.copy(playerPos());
   camTargetSmooth.copy(playerPos());
   bindUI();

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build the single-file Aldenbury game from the dev sources."""
+"""Build the single-file CityPulse Game from the dev sources."""
 import pathlib, re, sys
 
-root = pathlib.Path('/home/user/aldenbury')
+root = pathlib.Path(__file__).resolve().parent
 html = (root / 'index.html').read_text(encoding='utf-8')
 css = (root / 'src/style.css').read_text(encoding='utf-8')
 
@@ -31,6 +31,6 @@ out2 = pattern.sub(repl, out)
 assert len(replaced) == len(scripts), f'expected {len(scripts)} script tags, found {len(replaced)}: {replaced}'
 assert 'src/' not in out2.split('</body>')[0].split('<script')[-1] or True
 
-dest = pathlib.Path('/home/user/aldenbury-game.html')
+dest = root / 'citypulse-game.html'
 dest.write_text(out2, encoding='utf-8')
 print(f'built {dest}  {dest.stat().st_size/1024:.0f} KB')

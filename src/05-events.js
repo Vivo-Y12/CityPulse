@@ -8,7 +8,7 @@ var marketCheckT=0,marketWasActive=false;
 
 function roadLabelAt(x,z){
   if(Math.abs(x)<21&&Math.abs(z)<21)return 'Market Square';
-  if(x>40&&x<90&&z>40&&z<90)return 'Aldenbury Park';
+  if(x>40&&x<90&&z>40&&z<90)return 'CityPulse Park';
   var bdX=1e9,bdZ=1e9,ix=0,iz=0;
   for(var i=0;i<4;i++){var dx=Math.abs(x-ROADS[i]);if(dx<bdX){bdX=dx;ix=i;}}
   for(var j=0;j<4;j++){var dz=Math.abs(z-ROADS[j]);if(dz<bdZ){bdZ=dz;iz=j;}}

@@ -78,7 +78,7 @@ function makeWelcomeSign(x,z,rotY){
   var g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=rotY;
   instLocal(GEO.box,pmat(0x3c4148),baseMatrix(x,z,rotY),-2.6,1.7,0,0,0,0,0.22,3.4,0.22,false,false);
   instLocal(GEO.box,pmat(0x3c4148),baseMatrix(x,z,rotY),2.6,1.7,0,0,0,0,0.22,3.4,0.22,false,false);
-  var mat=new THREE.MeshBasicMaterial({map:textTexture('ALDENBURY','#f6f3ea','#8c1d18',512,150,58,'pop. 18,400'),side:THREE.DoubleSide});
+  var mat=new THREE.MeshBasicMaterial({map:textTexture('CITYPULSE','#f6f3ea','#8c1d18',512,150,58,'pop. 18,400'),side:THREE.DoubleSide});
   planeMesh(6.4,1.9,mat,0,2.6,0,g,0);
   scene.add(g);
 }
@@ -277,7 +277,7 @@ function buildSpecials(){
   })();
   genBlock(1,2,{skipSouth:true,skipNorthFn:function(x){return x>-24&&x<-7;},skipEastFn:function(z){return z>64;}});
   /* ---- HOSPITAL (NE block) ---- */
-  var hosp=makeBuilding({x:62,z:-68,w:34,d:12,h:14,type:'civic',name:'ALDENBURY HOSPITAL',signBg:'#e8f4f8',signFg:'#c8102e',signY:11.5,rotY:0,facadeIdx:9,roof:'flat'});
+  var hosp=makeBuilding({x:62,z:-68,w:34,d:12,h:14,type:'civic',name:'CITYPULSE HOSPITAL',signBg:'#e8f4f8',signFg:'#c8102e',signY:11.5,rotY:0,facadeIdx:9,roof:'flat'});
   addPOI(62,-60,'Hospital','🏥');
   (function(){
     var g=hosp.group;
@@ -328,7 +328,7 @@ function buildSpecials(){
       circleColliders.push({x:ev[0],z:ev[1],r:0.45});
     });
     /* petrol station */
-    var pk=makeBuilding({x:66,z:8,w:12,d:7,h:4.6,type:'shop',name:'ALDENBURY PETROL',kind:'petrol',signBg:'#173a6b',signFg:'#ffd75e',rotY:Math.PI,facadeIdx:8,doorLX:0});
+    var pk=makeBuilding({x:66,z:8,w:12,d:7,h:4.6,type:'shop',name:'CITYPULSE PETROL',kind:'petrol',signBg:'#173a6b',signFg:'#ffd75e',rotY:Math.PI,facadeIdx:8,doorLX:0});
     addPOI(66,14,'Petrol Station','⛽');
     var fore=new THREE.Mesh(new THREE.PlaneGeometry(26,9),pmat(0x595c5f));
     fore.rotation.x=-Math.PI/2;fore.position.set(70,0.03,15.5);fore.receiveShadow=true;scene.add(fore);
@@ -397,7 +397,7 @@ function buildSpecials(){
     var spX=sx+(rotY===0?3: rotY===Math.PI?-3:0),spZ=sz+(rotY===Math.PI/2?3:rotY===-Math.PI/2?-3:0);
     var sp=new THREE.Group();sp.position.set(spX,0,spZ);
     instLocal(GEO.cyl,TL_POLE_MAT,null,spX,1.55,spZ,0,0,0,0.13,3.1,0.13,false,false);
-    var sMat=new THREE.MeshBasicMaterial({map:textTexture('BUS STOP','#f5f5f5','#c8102e',256,300,52,'ALDENBURY'),side:THREE.DoubleSide});
+    var sMat=new THREE.MeshBasicMaterial({map:textTexture('BUS STOP','#f5f5f5','#c8102e',256,300,52,'CITYPULSE'),side:THREE.DoubleSide});
     planeMesh(0.85,1.0,sMat,0,2.75,0,sp,0).rotation.y=rotY;
     scene.add(sp);
     /* UK bus stop cage: yellow rectangle + BUS STOP road text in the lane */
@@ -566,7 +566,7 @@ function buildPark(){
   [[56,60,0],[72,68,Math.PI],[60,72,-Math.PI/2],[68,56,Math.PI/2],[47,63,Math.PI],[80,60,Math.PI/2],[57,52,0]].forEach(function(bn){
     makeBench(bn[0],bn[1],bn[2]);
   });
-  addPOI(64,64,'Aldenbury Park','🌳');
+  addPOI(64,64,'CityPulse Park','🌳');
 }
 function buildLampsAndTrees(){
   var poles=[]; /* {x,z,hx,hz} */

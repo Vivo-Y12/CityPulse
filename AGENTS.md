@@ -1,4 +1,4 @@
-# Aldenbury — Working Rules (apply on every task in this project)
+# CityPulse Game — Working Rules (apply on every task in this project)
 
 Merged from the user's standing rules and the Ponytail skill set
 (github.com/DietrichGebert/ponytail: `skills/ponytail/SKILL.md`, `AGENTS.md`,

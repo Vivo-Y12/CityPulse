@@ -724,7 +724,7 @@ function pedTalkLine(ped){
     'Mind the zebras — drivers around here are awake, mostly.',
     'I work at the hospital. Long shifts, but it’s worth it.',
     'Fancy a cuppa at the Corner Café? My treat.',
-    'The church bells at noon — best sound in Aldenbury.',
+    'The church bells at noon — best sound in CityPulse.',
     'United away Saturday. Train from Station Road, 9:40.',
     'That new chippy on High Street is the real deal.',
     'Cycling to school’s quicker than the bus, honestly.',
