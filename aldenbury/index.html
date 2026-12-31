@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Aldenbury — A Modern Living City</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="gl"></div>
+
+  <div id="hud">
+    <div id="topLeft" class="panel">
+      <div id="moneyRow"><span style="font-size:19px">💷</span><span id="money">£120</span><span id="jobBadge" style="display:none;background:#e63946;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px">JOB</span></div>
+      <div id="clock">09:15</div>
+      <div id="dateLine">Tuesday</div>
+      <div id="wxLine">☀️ Clear · 14°C</div>
+      <div class="meterLab"><span>⚡ Energy</span><span id="energyVal">100%</span></div>
+      <div class="meter"><i id="energyBar" style="width:100%"></i></div>
+      <div id="driveMeters">
+        <div class="meterLab"><span>⛽ Fuel</span><span id="fuelVal">100%</span></div>
+        <div class="meter"><i id="fuelBar" style="width:100%;background:#4aa3ff"></i></div>
+        <div class="meterLab"><span>🔧 Damage</span><span id="dmgVal">0%</span></div>
+        <div class="meter"><i id="dmgBar" style="width:0%;background:#e63946"></i></div>
+      </div>
+    </div>
+
+    <div id="ticker" class="panel"></div>
+    <div id="toast" class="panel"></div>
+
+    <div id="topRight">
+      <div id="minimap" class="panel"><canvas id="mapCanvas" width="300" height="300"></canvas></div>
+      <div id="btnRow">
+        <button class="iconBtn" id="btnTime" title="Time speed">⏩</button>
+        <button class="iconBtn" id="btnMap" title="Map (M)">🗺️</button>
+        <button class="iconBtn" id="btnCam" title="Camera (C)">📷</button>
+        <button class="iconBtn" id="btnEvent" title="News event soon">🚨</button>
+        <button class="iconBtn" id="btnSound" title="Sound">🔊</button>
+        <button class="iconBtn" id="btnPause" title="Pause (P)">⏸️</button>
+      </div>
+      <div id="jobCard" class="panel">
+        <h4 id="jobTitle">💼 Work</h4>
+        <p id="jobText"></p>
+        <p id="jobDist"></p>
+        <div class="jobBtns">
+          <button class="miniBtn" id="jobAction">Accept</button>
+          <button class="miniBtn grey" id="jobCancel">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="targetArrow"><div class="arr" id="targetArrChar">⬆</div></div>
+    <div id="interactPrompt" class="panel"><b>E</b><span id="interactText">Enter car</span></div>
+    <div id="locLabel" class="panel">📍 High Street</div>
+    <div id="hintBar" class="panel">WASD move · Shift run · E interact · Drag mouse look · C camera · M map · P pause</div>
+
+    <div id="speedo" class="panel"><div id="speedoNum">0</div><small>mph</small><div id="gearLbl" style="font-size:11px;color:#ffd75e;font-weight:700">PARK</div></div>
+
+    <div id="joyBase"><div id="joyKnob"></div></div>
+    <div id="touchBtns">
+      <div class="tbRow">
+        <button class="tBtn small" id="tCam">📷</button>
+        <button class="tBtn small" id="tHorn">📣</button>
+        <button class="tBtn small" id="tJump">↑</button>
+      </div>
+      <div class="tbRow" id="walkBtns">
+        <button class="tBtn" id="tRun">🏃</button>
+        <button class="tBtn big" id="tInteract">E</button>
+      </div>
+      <div class="tbRow" id="driveBtns" style="display:none">
+        <button class="tBtn" id="tBrake">🛑<br><span style="font-size:9px">BRAKE</span></button>
+        <button class="tBtn big" id="tGas">GO</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="bigMapWrap">
+    <div class="panel" style="padding:14px;text-align:center">
+      <h2 style="margin:0 0 3px;font-size:18px">🗺️ Aldenbury</h2>
+      <canvas id="bigMapCanvas" width="1400" height="1400"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:#2f7df6"></i>You</span>
+        <span><i class="dot" style="background:#ffd75e"></i>Job target</span>
+        <span><i class="dot" style="background:#3b82f6"></i>Police</span>
+        <span><i class="dot" style="background:#ef4444"></i>Fire / Ambulance</span>
+        <span><i class="dot" style="background:#222"></i>Traffic</span>
+        <span><i class="dot" style="background:#f59e0b"></i>GPS pin</span>
+        <span>🔥 Live event</span>
+      </div>
+      <div class="mapCtl">
+        <button id="btnMapOut" title="Zoom out">−</button>
+        <button id="btnMapHome" title="Recentre on me">⌖</button>
+        <button id="btnMapPin" title="Clear GPS pin">📍</button>
+        <button id="btnMapIn" title="Zoom in">+</button>
+        <span class="mapHint">Click map = GPS pin · drag pan · scroll zoom · double-click recentre</span>
+      </div>
+      <button class="bigBtn ghost" id="btnCloseMap" style="margin-top:4px;padding:7px;font-size:15px">Close ✕</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="pauseMenu">
+    <div class="card panel">
+      <h2>⏸️ Paused</h2>
+      <p style="text-align:center;opacity:.85">Aldenbury keeps living without you… almost.</p>
+      <button class="bigBtn" id="btnResume">▶ Back to the city</button>
+      <button class="bigBtn blue" id="btnHelp2">❓ Controls &amp; help</button>
+      <button class="bigBtn ghost" id="btnRestart">↻ Restart day</button>
+      <button class="bigBtn ghost" id="btnQuit">🏠 Main menu</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="helpMenu">
+    <div class="card panel">
+      <h2>❓ How to live in Aldenbury</h2>
+      <p><b>Goal:</b> wander &amp; drive a living small UK city. Earn £ with taxi &amp; delivery jobs (gold card top-right), buy food at the café, refuel at the petrol station, ride the bus, and watch — accidents, fires, police chases, traffic jams and the street market happen by themselves.</p>
+      <p><span class="kbd">WASD</span> move / drive · <span class="kbd">Mouse drag</span> look · <span class="kbd">Wheel</span> zoom<br>
+      <span class="kbd">Shift</span> run · <span class="kbd">Space</span> jump / handbrake · <span class="kbd">E</span> enter car, talk, buy, refuel, board bus<br>
+      <span class="kbd">L</span> headlights · <span class="kbd">H</span> horn · <span class="kbd">C</span> camera · <span class="kbd">M</span> map · <span class="kbd">P</span> pause</p>
+      <p><b>On mobile:</b> left stick moves / steers, drag the screen to look, use the round buttons (E, GO, BRAKE…). Pinch to zoom.</p>
+      <p>🇬🇧 Aldenbury drives on the <b>left</b>, like the UK. Watch for zebras, double-deckers — and rain. Take an 🌂 umbrella day job… there isn't one. Just run.</p>
+      <button class="bigBtn" id="btnCloseHelp">Got it 👍</button>
+    </div>
+  </div>
+
+  <div id="menuScreen">
+    <div class="menuCard">
+      <span class="flag">🇬🇧 A LIVING BRITISH CITY</span>
+      <h1>ALDENBURY<span>.</span></h1>
+      <p class="sub">A modern British city that's alive — glass towers, red double-deckers, people with daily routines,<br>emergency sirens, market days, rain, and jobs to earn your pound.</p>
+      <div class="facts">
+        <span class="fact">👥 <b><span id="popFact">18,400</span></b> residents</span>
+        <span class="fact">🚦 Left-hand traffic</span>
+        <span class="fact">🚌 Red double-deckers</span>
+        <span class="fact">🌧️ Weather &amp; day/night</span>
+      </div>
+      <button class="bigBtn" id="btnPlay">▶ Enter Aldenbury</button>
+      <div class="btnRow2">
+        <button class="bigBtn ghost" id="btnHelp">❓ How to play</button>
+        <button class="bigBtn ghost" id="btnSound2">🔊 Sound: On</button>
+      </div>
+      <div id="helpBox">
+        <b>Walk:</b> WASD + mouse-drag look. <b>E</b> enter cars, buy food, refuel, ride the bus.<br>
+        <b>Drive:</b> WASD/arrows, Space handbrake, L lights, H horn. Jobs appear top-right — follow the gold arrow &amp; beacon.<br>
+        <b>Mobile:</b> joystick + buttons, drag to look, pinch to zoom.<br>
+        Sit in the square, watch the market, chase the chase. Life goes on around you.
+      </div>
+      <div id="settingsBox">
+        <label><span>🎨 Graphics quality</span>
+          <select id="selQuality"><option value="low" selected>Low</option><option value="medium">Medium</option><option value="high">High</option><option value="veryhigh">Very High</option><option value="ultra">Ultra</option><option value="extreme">Extreme</option><option value="auto">Auto</option></select></label>
+        <label><span>🔊 Volume</span>
+          <input type="range" id="rngVolume" min="0" max="100" value="55"></label>
+        <label><span>🚗 Traffic density</span>
+          <input type="range" id="rngTraffic" min="1" max="3" step="1" value="2"></label>
+        <label><span>⏱️ Time speed</span>
+          <select id="selTime"><option value="1.2" selected>20-min day (10m day / 10m night)</option><option value="3">Fast</option><option value="8">Very fast</option></select></label>
+      </div>
+      <p style="font-size:12px;opacity:.65;margin-top:12px">Best on Chrome/Safari · works on phone &amp; PC · no downloads · sound on for sirens 🚨</p>
+      <p style="font-size:11px;opacity:.85;margin-top:8px;line-height:1.55">🚗 Vehicle styling inspired by the free Sketchfab low-poly car set (CC-BY · BetelgeuseMan — <a href="https://sketchfab.com/3d-models/low-poly-car-set-9b8a51478e404a3594e11584b90a0e91" target="_blank" rel="noopener" style="color:#ffd75e">sketchfab.com</a>)<br>🏙️ City style reference: “Brightwater — A Living City”<br>🪨 Road &amp; pavement photo textures: PolyHaven (CC0)</p>
+    </div>
+  </div>
+
+  <div id="loading"><div class="spin"></div><div>Building Aldenbury…</div><div id="loadTxt" style="font-size:13px;opacity:.7">laying roads, parking cars</div></div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="src/01-core.js"></script>
+<script src="src/08-photos.js"></script>
+<script src="src/02-city.js"></script>
+<script src="src/02b-city.js"></script>
+<script src="src/03-vehicles.js"></script>
+<script src="src/04-peds.js"></script>
+<script src="src/05-events.js"></script>
+<script src="src/06-player.js"></script>
+<script src="src/07-main.js"></script>
+</body>
+</html>
