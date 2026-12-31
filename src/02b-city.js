@@ -358,11 +358,31 @@ function buildSpecials(){
     var back=planeMesh(2.5,2.9,priceMat,0,5.6,0,tot,0);back.rotation.y=Math.PI;
     scene.add(tot);
   })();
+  /* ---- CAR DEALERSHIP & GARAGE (block 1,0 facing Castle Street) ---- */
+  var dealer=makeBuilding({x:0,z:-58,w:28,d:11,h:7.6,type:'shop',name:'CITYPULSE MOTORS',kind:'dealer',signBg:'#0f172a',signFg:'#ffb400',signY:6.2,rotY:0,facadeIdx:5,roof:'flat',bigSign:true});
+  addPOI(0,-48,'Car Dealership','🏎️');
+  (function(){
+    var g=dealer.group;
+    var showGlass=new THREE.MeshPhongMaterial({color:0x385878,shininess:130,specular:0xcce8ff});
+    planeMesh(24,3.8,showGlass,0,2.3,5.58,g,0);
+    boxMesh(28.4,0.32,2.6,pmat(0xf59e0b),0,4.55,6.5,g);
+    var fc=new THREE.Mesh(new THREE.PlaneGeometry(34,11),pmat(0x474c54));
+    fc.rotation.x=-Math.PI/2;fc.position.set(0,0.032,-47);fc.receiveShadow=true;scene.add(fc);
+    for(var s=0;s<3;s++){
+      instLocal(GEO.box,pmat(0xf8fafc),null,-12+s*12,0.045,-47,0,0,0,0.18,0.02,8.5,false,true);
+    }
+    var baySign=new THREE.MeshBasicMaterial({map:textTexture('SHOWROOM & GARAGE','#0f172a','#ffb400',512,96,42,'BUY · UPGRADE · DRIVE'),side:THREE.DoubleSide});
+    instLocal(GEO.cyl,TL_POLE_MAT,null,-15.5,2.2,-44,0,0,0,0.16,4.4,0.16,false,false);
+    var bp=planeMesh(5.6,1.1,baySign,-15.5,4.2,-44,scene,0);bp.rotation.y=0;
+    circleColliders.push({x:-15.5,z:-44,r:0.45});
+    interactables.push({x:0,z:-49.5,r:8.5,label:'CityPulse Motors (Garage)',kind:'dealer',ref:dealer});
+  })();
+  genBlock(1,0,{skipSouth:true,skipWestFn:function(z){return z>-65&&z<-42;},skipEastFn:function(z){return z>-65&&z<-42;}});
   /* block (2,1) is fully occupied by the supermarket, petrol station and their car park */
   genBlock(2,1,{skipNorth:true,skipSouth:true,skipWest:true,skipEast:true});
   /* fill remaining blocks */
   for(var bx=0;bx<3;bx++)for(var bz=0;bz<3;bz++){
-    if((bx===1&&bz===1)||(bx===2&&bz===2)||(bx===2&&bz===0)||(bx===0&&bz===0)||(bx===0&&bz===1)||(bx===1&&bz===2)||(bx===2&&bz===1))continue;
+    if((bx===1&&bz===1)||(bx===2&&bz===2)||(bx===2&&bz===0)||(bx===0&&bz===0)||(bx===0&&bz===1)||(bx===1&&bz===2)||(bx===2&&bz===1)||(bx===1&&bz===0))continue;
     genBlock(bx,bz,{});
   }
   /* ---- PARK (SE block) ---- */
@@ -370,9 +390,11 @@ function buildSpecials(){
   /* ---- shop interactables ---- */
   buildings.forEach(function(b){
     if(b.type==='shop'||b.type==='pub'){
-      var isSpecial=(b.kind==='supermarket'||b.kind==='petrol');
-      if(!isSpecial)interactables.push({x:b.door.x,z:b.door.z,r:3.4,label:'Enter '+(b.name||'shop'),kind:'building',ref:b});
-      addPOI(b.door.x,b.door.z,b.name||'Shop',b.kind==='pub'?'🍺':b.kind==='cafe'?'☕':b.kind==='chippy'?'🍟':'🛍️');
+      var isSpecial=(b.kind==='supermarket'||b.kind==='petrol'||b.kind==='dealer');
+      if(!isSpecial){
+        interactables.push({x:b.door.x,z:b.door.z,r:3.4,label:'Enter '+(b.name||'shop'),kind:'building',ref:b});
+        addPOI(b.door.x,b.door.z,b.name||'Shop',b.kind==='pub'?'🍺':b.kind==='cafe'?'☕':b.kind==='chippy'?'🍟':'🛍️');
+      }
     }
   });
   /* ---- bus stops ---- */

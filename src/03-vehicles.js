@@ -187,6 +187,16 @@ function buildVehicleMesh(v){
   scene.add(g);
   v._dynRecs=dynRegisterGroup(g); /* shared-material parts render via dynamic instancing */
 }
+var DEALER_CARS=[
+  {id:'hatch',name:'Compact Hatch',price:0,color:0xa81224,maxSpeed:17,accel:5.2,desc:'Reliable daily driver'},
+  {id:'gt',name:'City GT Coupe',price:350,color:0x1d4ed8,maxSpeed:23,accel:7.4,desc:'Sharp handling & fast launch'},
+  {id:'saloon',name:'Executive Saloon',price:600,color:0x1f2937,maxSpeed:25,accel:7.8,desc:'Smooth high-speed cruiser'},
+  {id:'apex',name:'Apex Supercar',price:1200,color:0xf59e0b,maxSpeed:30,accel:9.8,desc:'Fastest machine in CityPulse'}
+];
+function dealerCarById(id){
+  for(var i=0;i<DEALER_CARS.length;i++)if(DEALER_CARS[i].id===id)return DEALER_CARS[i];
+  return DEALER_CARS[0];
+}
 function createVehicle(o){
   var v={id:vehId++,type:o.type||'car',color:o.color!==undefined?o.color:pickR(CAR_COLORS),
     cargoTxt:o.cargoTxt,heading:o.heading||0,speed:0,mode:o.mode||'parked',
@@ -195,12 +205,37 @@ function createVehicle(o){
     dest:{ix:2,iz:2},ignoreLights:!!o.ignoreLights,lightbarOn:false,
     finalPoint:null,onArrive:null,loopMode:false,routeLoop:null,routeIdx:0,
     stopCd:{},binCd:{},slowStop:null,dwellT:0,fuel:o.fuel!==undefined?o.fuel:1,damage:o.damage||0,
-    hasAI:true,playerOwned:!!o.playerOwned,wheelMeshes:[],frontPivots:[],accel:o.type==='bus'||o.type==='lorry'||o.type==='garbage'||o.type==='fire'?3.2:5.2};
+    hasAI:true,playerOwned:!!o.playerOwned,carId:o.carId||null,displayOnly:!!o.displayOnly,
+    wheelMeshes:[],frontPivots:[],
+    accel:o.accel||(o.type==='bus'||o.type==='lorry'||o.type==='garbage'||o.type==='fire'?3.2:5.2)};
   buildVehicleMesh(v);
   v.group.position.set(o.x||0,0,o.z||0);
   v.group.rotation.y=-v.heading;
   vehicles.push(v);
   return v;
+}
+function swapOwnedCar(carId,atDealer){
+  var spec=dealerCarById(carId);
+  var old=window.__playerCar;
+  var sx=-14,sz=37.9,sh=0,wasDriving=false;
+  if(atDealer){sx=0;sz=-38.5;sh=0;}
+  else if(old){sx=old.group.position.x;sz=old.group.position.z;sh=old.heading;wasDriving=(P.state==='drive'&&P.vehicle===old);}
+  if(old){
+    if(old._dynRecs)old._dynRecs.forEach(dynUnregister);
+    old.group.traverse(function(o){
+      if(o.isMesh&&o.material&&o.material.map){o.material.map.dispose();o.material.dispose();}
+    });
+    scene.remove(old.group);
+    var idx=vehicles.indexOf(old);
+    if(idx>=0)vehicles.splice(idx,1);
+  }
+  var nv=createVehicle({type:'car',color:spec.color,mode:wasDriving?'player':'parked',playerOwned:true,carId:spec.id,maxSpeed:spec.maxSpeed,accel:spec.accel,fuel:1,damage:0});
+  nv.group.position.set(sx,0,sz);nv.heading=sh;nv.group.rotation.y=-sh;
+  nv.hasAI=false;
+  window.__playerCar=nv;
+  G.activeCarId=spec.id;
+  if(wasDriving)P.vehicle=nv;
+  return nv;
 }
 /* ---- road-route helpers ---- */
 function laneCoord(axis,roadIdx,dirIdx){
@@ -695,10 +730,17 @@ function spawnTrafficAndParked(){
     pv.hasAI=false;
   }
   /* player's own car: distinctive red hatch parked at the kerb on High Street, by the square */
-  var own=createVehicle({type:'car',color:0xa81224,mode:'parked',playerOwned:true,maxSpeed:17});
+  var own=createVehicle({type:'car',color:0xa81224,mode:'parked',playerOwned:true,carId:'hatch',maxSpeed:17,accel:5.2});
   own.group.position.set(-14,0,37.9);own.heading=0;own.group.rotation.y=0;
   own.hasAI=false;own.fuel=0.85;own.damage=0;
   window.__playerCar=own;
+  /* CityPulse Motors showroom display cars (non-driveable; buy via Garage menu) */
+  [['gt',-8],['saloon',0],['apex',8]].forEach(function(dc){
+    var sp=dealerCarById(dc[0]);
+    var dv=createVehicle({type:'car',color:sp.color,mode:'parked',carId:sp.id,displayOnly:true,maxSpeed:sp.maxSpeed,accel:sp.accel});
+    dv.group.position.set(dc[1],0,-47.5);dv.heading=Math.PI/2;dv.group.rotation.y=-dv.heading;
+    dv.hasAI=false;
+  });
   /* a couple of hidden spare event cars (chase villain starts as normal traffic vehicle) */
 }
 function applyTrafficDensity(){

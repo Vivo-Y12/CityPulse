@@ -637,6 +637,136 @@ function updateFountain(){
   }
   fountain.geo.attributes.position.needsUpdate=true;
 }
+/* ---------- police & wanted system ---------- */
+var _wantedCop=null, _wantedRetargetT=0, _redLightCd=0, _speedWarnCd=0;
+function pickWantedCop(){
+  var busy=[EV.chase&&EV.chase.police,EV.accident&&EV.accident.police];
+  var cands=[window.__patrolPolice,window.__policeCar];
+  for(var i=0;i<cands.length;i++){
+    var c=cands[i];
+    if(c&&busy.indexOf(c)<0&&vehicles.indexOf(c)>=0)return c;
+  }
+  return null;
+}
+function addWanted(stars,reason){
+  if(!G.started||G.paused||G.wantedGrace>0)return;
+  var prev=G.wanted||0;
+  G.wanted=clamp(prev+stars,1,3);
+  G.wantedHeat=(G.wanted===1?14:(G.wanted===2?18:24));
+  G.wantedGrace=3.2;
+  G.policeBustT=0;
+  var cop=pickWantedCop();
+  if(cop){
+    _wantedCop=cop;
+    cop.lightbarOn=true;
+    cop.ignoreLights=true;
+    cop.maxSpeed=16+G.wanted*3;
+    _wantedRetargetT=0;
+  }
+  if(G.wanted>prev){
+    auDing();
+    showToast('🚨 Wanted '+('★'.repeat(G.wanted))+' — '+reason);
+    if(G.wanted>=2)showTicker('🚓 Police pursuit active! Evade the siren or stop to pay the fine.',7);
+  }else if(reason){
+    showToast('🚨 '+reason+' ('+'★'.repeat(G.wanted)+')');
+  }
+}
+function clearWanted(busted){
+  var fine=0;
+  if(busted&&G.wanted>0){
+    fine=Math.min(G.money,40*G.wanted);
+    G.money=Math.max(0,G.money-fine);
+    if(P.vehicle&&P.state==='drive')P.vehicle.speed=0;
+    auCash();
+    showToast(fine>0?('🚓 Busted! Paid '+fmtMoney(fine)+' fine'):'🚓 Stopped by police — let off with a warning');
+  }else if(G.wanted>0){
+    showToast('✅ Lost the police! Stay out of trouble.');
+  }
+  G.wanted=0;G.wantedHeat=0;G.policeBustT=0;G.wantedGrace=busted?5:2;
+  if(_wantedCop){
+    _wantedCop.lightbarOn=false;
+    _wantedCop.ignoreLights=false;
+    _wantedCop.maxSpeed=14;
+    if(_wantedCop.mode!=='parked')resumeAI(_wantedCop);
+    _wantedCop=null;
+  }
+}
+function checkTrafficViolations(v,dt){
+  if(!G.started||G.paused||!v)return;
+  if(_redLightCd>0)_redLightCd-=dt;
+  if(_speedWarnCd>0)_speedWarnCd-=dt;
+  var spd=Math.abs(v.speed);
+  var p=v.group.position;
+  /* excessive speeding past a police car (> ~54 mph) */
+  if(spd>24&&_speedWarnCd<=0){
+    var cops=[window.__patrolPolice,window.__policeCar];
+    for(var ci=0;ci<cops.length;ci++){
+      var cp=cops[ci];
+      if(cp&&dist2d(p.x,p.z,cp.group.position.x,cp.group.position.z)<55){
+        _speedWarnCd=8;
+        addWanted(1,'Speeding past police!');
+        break;
+      }
+    }
+  }
+  /* running a red light at a signalized intersection */
+  if(spd>5.5&&_redLightCd<=0&&typeof isSignalized==='function'&&typeof lightForDir==='function'){
+    var ni=nearestIntersection(p.x,p.z);
+    if(isSignalized(ni.ix,ni.iz)){
+      var jx=ROADS[ni.ix],jz=ROADS[ni.iz];
+      var jh=Math.max(roadHalf(ni.ix),roadHalf(ni.iz));
+      if(Math.abs(p.x-jx)<jh*0.85&&Math.abs(p.z-jz)<jh*0.85){
+        var ax=Math.abs(Math.cos(v.heading))>Math.abs(Math.sin(v.heading))?'H':'V';
+        var dirIdx=ax==='H'?(Math.cos(v.heading)>=0?0:2):(Math.sin(v.heading)>=0?1:3);
+        if(lightForDir(dirIdx)==='red'){
+          _redLightCd=6.5;
+          addWanted(1,'Red light violation!');
+        }
+      }
+    }
+  }
+}
+function updateWanted(dt){
+  if(G.wantedGrace>0)G.wantedGrace-=dt;
+  if(!G.wanted||G.wanted<=0)return;
+  if(!_wantedCop||vehicles.indexOf(_wantedCop)<0){
+    _wantedCop=pickWantedCop();
+    if(_wantedCop){_wantedCop.lightbarOn=true;_wantedCop.ignoreLights=true;_wantedCop.maxSpeed=16+G.wanted*3;}
+  }
+  var pp=playerPos();
+  var closest=9999;
+  if(_wantedCop){
+    closest=dist2d(_wantedCop.group.position.x,_wantedCop.group.position.z,pp.x,pp.z);
+    _wantedRetargetT-=dt;
+    if(_wantedRetargetT<=0){
+      _wantedRetargetT=1.1;
+      if(_wantedCop.mode==='parked')_wantedCop.mode='scripted';
+      commandGotoPoint(_wantedCop,clamp(pp.x,-165,165),clamp(pp.z,-165,165),{ignoreLights:true,maxSpeed:16+G.wanted*3});
+    }
+  }
+  var pSpd=P.state==='drive'&&P.vehicle?Math.abs(P.vehicle.speed):0;
+  if(closest<10&&pSpd<3.2){
+    G.policeBustT+=dt;
+    if(G.policeBustT>=1.8){clearWanted(true);return;}
+  }else{
+    G.policeBustT=Math.max(0,G.policeBustT-dt*0.7);
+  }
+  if(closest>58){
+    G.wantedHeat-=dt;
+    if(G.wantedHeat<=0){
+      if(G.wanted>1){
+        G.wanted--;
+        G.wantedHeat=G.wanted===1?14:18;
+        if(_wantedCop)_wantedCop.maxSpeed=16+G.wanted*3;
+        showToast('💨 Heat cooling down ('+'★'.repeat(G.wanted)+')');
+      }else{
+        clearWanted(false);
+      }
+    }
+  }else{
+    G.wantedHeat=Math.max(G.wantedHeat,8);
+  }
+}
 /* ---------- scheduler ---------- */
 function updateEvents(dt){
   updateMarket(dt);
@@ -646,6 +776,7 @@ function updateEvents(dt){
   if(EV.accident)updateAccident(dt);
   if(EV.chase)updateChase(dt);
   if(EV.jam)updateJam(dt);
+  if(G.started)updateWanted(dt);
   if(!G.activeMajorEvent){
     G.eventTimer-=dt;
     if(G.eventTimer<=0)triggerRandomEvent();

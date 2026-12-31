@@ -104,6 +104,27 @@ body.touch #speedo{bottom:230px}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#0a0f1c;z-index:100;font-weight:700}
 .spin{width:46px;height:46px;border-radius:50%;border:5px solid rgba(255,255,255,.15);border-top-color:#e63946;animation:sp 0.9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+#wantedBadge{display:none;margin-top:3px;font-size:14px;font-weight:900;letter-spacing:2px;color:#ffd75e;text-shadow:0 0 8px rgba(239,68,68,.9);animation:policePulse .65s infinite alternate}
+@keyframes policePulse{from{color:#60a5fa;text-shadow:0 0 8px rgba(59,130,246,.9)}to{color:#f87171;text-shadow:0 0 8px rgba(239,68,68,.95)}}
+#dealerList{display:flex;flex-direction:column;gap:8px;max-height:54vh;overflow-y:auto;text-align:left;margin-top:4px}
+.dealerRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.dealerRow.active{border-color:#ffb400;background:rgba(255,180,0,.12)}
+.dealerMeta{display:flex;align-items:center;gap:10px;min-width:0}
+.dealerSwatch{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.65);flex:0 0 auto}
+.dealerInfo b{display:block;font-size:14px}
+.dealerInfo small{display:block;font-size:11.5px;opacity:.8;margin-top:1px}
+.dealerBtn{padding:8px 12px;border-radius:10px;border:0;background:linear-gradient(180deg,#ffb400,#f39200);color:#141414;font-weight:850;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.dealerBtn.drive{background:#2a6fdb;color:#fff}
+.dealerBtn.active{background:#10b981;color:#052e16}
+.dealerBtn:disabled{opacity:.45;cursor:not-allowed}
+#joyBase.active{border-color:rgba(255,215,94,.85);background:rgba(255,255,255,.16);box-shadow:0 0 18px rgba(255,180,0,.28)}
+#joyBase.active #joyKnob{background:rgba(255,215,94,.58);border-color:#fff}
+.tBtn{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;transition:transform .08s,background .1s}
+.tBtn:active,.tBtn.held{transform:scale(.93)}
+body.touch #topLeft{top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left))}
+body.touch #topRight{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+body.touch #joyBase{left:max(18px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom))}
+body.touch #touchBtns{right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom))}
 @media (max-width:700px){
  #mapCanvas{width:100%;height:100%}
  #minimap{width:150px;height:150px;padding:0}
@@ -111,13 +132,16 @@ body.touch #speedo{bottom:230px}
  #money{font-size:18px}
  #clock{font-size:13px}
  #jobCard{width:196px}
- #ticker{max-width:88vw;font-size:12px;top:auto;bottom:156px}
+ #ticker{max-width:88vw;font-size:12px;top:auto;bottom:max(158px,calc(env(safe-area-inset-bottom) + 148px))}
  .iconBtn{width:38px;height:38px;font-size:16px}
  #locLabel{display:none}
  #hintBar{display:none}
- #interactPrompt{bottom:210px;font-size:13px}
+ #interactPrompt{bottom:max(210px,calc(env(safe-area-inset-bottom) + 196px));font-size:13px}
 }
-@media (max-width:700px) and (orientation:landscape){ #interactPrompt{bottom:96px} }
+@media (max-width:700px) and (orientation:landscape){
+ #interactPrompt{bottom:max(92px,calc(env(safe-area-inset-bottom) + 84px))}
+ body.touch #speedo{right:max(185px,calc(env(safe-area-inset-right) + 175px));bottom:max(18px,env(safe-area-inset-bottom));width:96px;height:96px}
+}
 
 </style>
 </head>
@@ -243,6 +267,15 @@ body.touch #speedo{bottom:230px}
     </div>
   </div>
 
+  <div class="overlay" id="dealerMenu">
+    <div class="card panel">
+      <h2>🏎️ CityPulse Motors</h2>
+      <p style="text-align:center;margin:0 0 8px">Balance: <b id="dealerMoney" style="color:#34d399">£120</b></p>
+      <div id="dealerList"></div>
+      <button class="bigBtn ghost" id="btnCloseDealer" style="margin-top:10px;padding:10px;font-size:15px">Close ✕</button>
+    </div>
+  </div>
+
   <div id="menuScreen">
     <div class="menuCard">
       <span class="flag">🇬🇧 A LIVING BRITISH CITY</span>
@@ -330,7 +363,9 @@ var G={
   weather:'clear', weatherTarget:0, nextWx:0, tempC:11,
   fpsAvg:16, lowQTimer:0,
   eventTimer:55, activeMajorEvent:null,
-  dayEver:0
+  dayEver:0,
+  ownedCars:['hatch'], activeCarId:'hatch',
+  wanted:0, wantedHeat:0, wantedGrace:0, policeBustT:0, policeCd:0
 };
 var BASE_DATE=new Date(2026,11,27,9,15,0);
 function gameDate(){return new Date(BASE_DATE.getTime()+G.clockMin*60000);}
@@ -888,7 +923,7 @@ function dynMakeIM(b){
 function dynBucket(geo,mat){
   var k=geo.uuid+'|'+mat.uuid,b=DYN_BUCKETS[k];
   if(!b){
-    b={geo:geo,mat:mat,parts:[],cap:64,im:null};
+    b={geo:geo,mat:mat,parts:[],cap:64,im:null,dirty:true};
     b.im=dynMakeIM(b);scene.add(b.im);
     DYN_BUCKETS[k]=b;DYN_ORDER.push(b);
   }
@@ -897,8 +932,12 @@ function dynBucket(geo,mat){
 function dynGrow(b){
   var parts=b.parts;
   b.cap*=2;b.im=dynMakeIM(b);
-  for(var i=0;i<parts.length;i++)b.im.setMatrixAt(i,parts[i]._m||DYN_ZERO);
+  for(var i=0;i<parts.length;i++){
+    var pr=parts[i];
+    b.im.setMatrixAt(i,(pr._lastVis&&pr._m)?pr._m:DYN_ZERO);
+  }
   b.im.count=parts.length;b.im.instanceMatrix.needsUpdate=true;
+  b.dirty=true;
   /* scene swap handled by caller via old ref below */
   return b.im;
 }
@@ -909,17 +948,18 @@ function dynAssign(rec){
   if(rec.bucket&&rec.key===k)return;
   if(rec.bucket){
     var ob=rec.bucket,last=ob.parts.pop();
-    if(rec.slot<ob.parts.length){last.slot=rec.slot;ob.parts[rec.slot]=last;}
+    if(rec.slot<ob.parts.length){last.slot=rec.slot;last._dirty=true;ob.parts[rec.slot]=last;}
+    ob.dirty=true;
     rec.bucket=null;rec.slot=-1;
   }
   var b=dynBucket(g,m),grew=null;
   if(b.parts.length>=b.cap){
     var oldIM=b.im;grew=dynGrow(b);scene.remove(oldIM);if(oldIM)oldIM.dispose();scene.add(grew);
   }
-  rec.slot=b.parts.length;b.parts.push(rec);rec.bucket=b;rec.key=k;
+  rec.slot=b.parts.length;rec._dirty=true;b.dirty=true;b.parts.push(rec);rec.bucket=b;rec.key=k;
 }
 function dynRegister(mesh){
-  var rec={obj:mesh,bucket:null,slot:-1,key:null,_m:null};
+  var rec={obj:mesh,bucket:null,slot:-1,key:null,_m:new THREE.Matrix4(),_lastVis:null,_dirty:true};
   dynAssign(rec);
   DYN_ALL.push(rec);
   mesh.visible=false; /* the InstancedMesh draws it now */
@@ -928,7 +968,8 @@ function dynRegister(mesh){
 function dynUnregister(rec){
   if(rec.bucket){
     var ob=rec.bucket,last=ob.parts.pop();
-    if(rec.slot<ob.parts.length){last.slot=rec.slot;ob.parts[rec.slot]=last;}
+    if(rec.slot<ob.parts.length){last.slot=rec.slot;last._dirty=true;ob.parts[rec.slot]=last;}
+    ob.dirty=true;
     rec.bucket=null;rec.slot=-1;
   }
   var i=DYN_ALL.indexOf(rec);
@@ -941,23 +982,39 @@ function dynRegisterGroup(group){
   });
   return recs;
 }
+function dynMatEq(a,b){
+  var ae=a.elements,be=b.elements;
+  for(var i=0;i<16;i++)if(ae[i]!==be[i])return false;
+  return true;
+}
 function syncDynamicInstances(){
   if(!DYN_ALL.length)return;
-  for(var i=0;i<vehicles.length;i++)if(vehicles[i].group)vehicles[i].group.updateMatrixWorld(true);
-  for(var j=0;j<PEDS.length;j++)PEDS[j].group.updateMatrixWorld(true);
-  if(typeof PLAYER_GROUP!=='undefined'&&PLAYER_GROUP)PLAYER_GROUP.updateMatrixWorld(true);
+  for(var i=0;i<vehicles.length;i++){var vg=vehicles[i].group;if(vg&&vg.visible)vg.updateMatrixWorld(true);}
+  for(var j=0;j<PEDS.length;j++){var pg=PEDS[j].group;if(pg&&pg.visible)pg.updateMatrixWorld(true);}
+  if(typeof PLAYER_GROUP!=='undefined'&&PLAYER_GROUP&&PLAYER_GROUP.visible)PLAYER_GROUP.updateMatrixWorld(true);
   for(var d=0;d<DYN_ALL.length;d++){
     var rec=DYN_ALL[d];dynAssign(rec);
-    if(!rec.bucket)continue;
+    var b=rec.bucket;if(!b)continue;
     var o=rec.obj,vis=true,p=o.parent;
     while(p){if(!p.visible){vis=false;break;}p=p.parent;}
-    if(vis)rec.bucket.im.setMatrixAt(rec.slot,o.matrixWorld);
-    else rec.bucket.im.setMatrixAt(rec.slot,DYN_ZERO);
+    if(vis){
+      if(rec._dirty||rec._lastVis!==true||!dynMatEq(rec._m,o.matrixWorld)){
+        rec._m.copy(o.matrixWorld);
+        rec._lastVis=true;rec._dirty=false;
+        b.im.setMatrixAt(rec.slot,rec._m);
+        b.dirty=true;
+      }
+    }else if(rec._dirty||rec._lastVis!==false){
+      rec._lastVis=false;rec._dirty=false;
+      b.im.setMatrixAt(rec.slot,DYN_ZERO);
+      b.dirty=true;
+    }
   }
-  DYN_ORDER.forEach(function(b){
-    b.im.count=b.parts.length;
-    b.im.instanceMatrix.needsUpdate=true;
-  });
+  for(var bi=0;bi<DYN_ORDER.length;bi++){
+    var bk=DYN_ORDER[bi],cnt=bk.parts.length;
+    if(bk.im.count!==cnt){bk.im.count=cnt;bk.dirty=true;}
+    if(bk.dirty){bk.im.instanceMatrix.needsUpdate=true;bk.dirty=false;}
+  }
 }
 
 /* ============ AUDIO (all procedural) ============ */
@@ -1077,7 +1134,11 @@ addEventListener('keyup',function(e){keys[e.code]=false;});
 /* alt-tabbing mid-press must not leave keys (or the joystick) stuck down */
 function clearStuckInput(){
   keys={};keysJustDown={};joy.active=false;joy.x=0;joy.y=0;
-  touchFlags.gas=false;touchFlags.brake=false;
+  touchFlags.gas=false;touchFlags.brake=false;touchFlags.jump=false;touchFlags.interact=false;
+  var jb=el('joyBase'),jk=el('joyKnob');
+  if(jb)jb.classList.remove('active');
+  if(jk)jk.style.transform='translate(0px,0px)';
+  ['tGas','tBrake','tJump','tInteract','tHorn'].forEach(function(id){var b=el(id);if(b)b.classList.remove('held');});
 }
 addEventListener('blur',clearStuckInput);
 document.addEventListener('visibilitychange',function(){if(document.hidden)clearStuckInput();});
@@ -1217,17 +1278,34 @@ function phWaterCanvas() {
   if (phWaterCv) return phWaterCv;
   var S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
   var cx = cv.getContext('2d'), img = cx.createImageData(S, S), H = new Float32Array(S * S);
-  var W = [];
-  for (var i = 0; i < 24; i++) W.push([1 + (i * 7) % 13, 1 + (i * 5) % 13, i * 1.93, 1 + (i * 3) % 7, 1 + (i * 11) % 13]);
-  var TAU = 6.2831853;
-  for (var y = 0; y < S; y++) for (var x = 0; x < S; x++) {
-    var h = 0;
-    for (var i = 0; i < W.length; i++) {
-      var w = W[i];
-      h += Math.sin((w[0] * x + w[1] * y) / S * TAU + w[2]) / (1 + (w[0] + w[1]) * 0.35);
-      h += Math.sin((w[4] * x - w[1] * y) / S * TAU + w[2] * 1.7) / (1 + (w[4] + w[1]) * 0.35);
+  var W = [], wc = 24;
+  for (var i = 0; i < wc; i++) W.push([1 + (i * 7) % 13, 1 + (i * 5) % 13, i * 1.93, 1 + (i * 3) % 7, 1 + (i * 11) % 13]);
+  var TAU = 6.2831853, invS = TAU / S;
+  var a0 = new Float32Array(wc), a1 = new Float32Array(wc);
+  var sA = new Float32Array(wc * S), cA = new Float32Array(wc * S);
+  var sB = new Float32Array(wc * S), cB = new Float32Array(wc * S);
+  var sC = new Float32Array(wc * S), cC = new Float32Array(wc * S);
+  for (var wi = 0; wi < wc; wi++) {
+    var w = W[wi], off = wi * S;
+    a0[wi] = 1 / (1 + (w[0] + w[1]) * 0.35);
+    a1[wi] = 1 / (1 + (w[4] + w[1]) * 0.35);
+    for (var ti = 0; ti < S; ti++) {
+      var t0 = w[0] * ti * invS + w[2]; sA[off + ti] = Math.sin(t0); cA[off + ti] = Math.cos(t0);
+      var t1 = w[1] * ti * invS;        sB[off + ti] = Math.sin(t1); cB[off + ti] = Math.cos(t1);
+      var t2 = w[4] * ti * invS + w[2] * 1.7; sC[off + ti] = Math.sin(t2); cC[off + ti] = Math.cos(t2);
     }
-    H[y * S + x] = h;
+  }
+  for (var y = 0; y < S; y++) {
+    var row = y * S;
+    for (var x = 0; x < S; x++) {
+      var h = 0;
+      for (var k = 0; k < wc; k++) {
+        var o2 = k * S, xi = o2 + x, yi = o2 + y;
+        h += (sA[xi] * cB[yi] + cA[xi] * sB[yi]) * a0[k];
+        h += (sC[xi] * cB[yi] - cC[xi] * sB[yi]) * a1[k];
+      }
+      H[row + x] = h;
+    }
   }
   var ST = 30.0;
   for (var y = 0; y < S; y++) {
@@ -2382,11 +2460,31 @@ function buildSpecials(){
     var back=planeMesh(2.5,2.9,priceMat,0,5.6,0,tot,0);back.rotation.y=Math.PI;
     scene.add(tot);
   })();
+  /* ---- CAR DEALERSHIP & GARAGE (block 1,0 facing Castle Street) ---- */
+  var dealer=makeBuilding({x:0,z:-58,w:28,d:11,h:7.6,type:'shop',name:'CITYPULSE MOTORS',kind:'dealer',signBg:'#0f172a',signFg:'#ffb400',signY:6.2,rotY:0,facadeIdx:5,roof:'flat',bigSign:true});
+  addPOI(0,-48,'Car Dealership','🏎️');
+  (function(){
+    var g=dealer.group;
+    var showGlass=new THREE.MeshPhongMaterial({color:0x385878,shininess:130,specular:0xcce8ff});
+    planeMesh(24,3.8,showGlass,0,2.3,5.58,g,0);
+    boxMesh(28.4,0.32,2.6,pmat(0xf59e0b),0,4.55,6.5,g);
+    var fc=new THREE.Mesh(new THREE.PlaneGeometry(34,11),pmat(0x474c54));
+    fc.rotation.x=-Math.PI/2;fc.position.set(0,0.032,-47);fc.receiveShadow=true;scene.add(fc);
+    for(var s=0;s<3;s++){
+      instLocal(GEO.box,pmat(0xf8fafc),null,-12+s*12,0.045,-47,0,0,0,0.18,0.02,8.5,false,true);
+    }
+    var baySign=new THREE.MeshBasicMaterial({map:textTexture('SHOWROOM & GARAGE','#0f172a','#ffb400',512,96,42,'BUY · UPGRADE · DRIVE'),side:THREE.DoubleSide});
+    instLocal(GEO.cyl,TL_POLE_MAT,null,-15.5,2.2,-44,0,0,0,0.16,4.4,0.16,false,false);
+    var bp=planeMesh(5.6,1.1,baySign,-15.5,4.2,-44,scene,0);bp.rotation.y=0;
+    circleColliders.push({x:-15.5,z:-44,r:0.45});
+    interactables.push({x:0,z:-49.5,r:8.5,label:'CityPulse Motors (Garage)',kind:'dealer',ref:dealer});
+  })();
+  genBlock(1,0,{skipSouth:true,skipWestFn:function(z){return z>-65&&z<-42;},skipEastFn:function(z){return z>-65&&z<-42;}});
   /* block (2,1) is fully occupied by the supermarket, petrol station and their car park */
   genBlock(2,1,{skipNorth:true,skipSouth:true,skipWest:true,skipEast:true});
   /* fill remaining blocks */
   for(var bx=0;bx<3;bx++)for(var bz=0;bz<3;bz++){
-    if((bx===1&&bz===1)||(bx===2&&bz===2)||(bx===2&&bz===0)||(bx===0&&bz===0)||(bx===0&&bz===1)||(bx===1&&bz===2)||(bx===2&&bz===1))continue;
+    if((bx===1&&bz===1)||(bx===2&&bz===2)||(bx===2&&bz===0)||(bx===0&&bz===0)||(bx===0&&bz===1)||(bx===1&&bz===2)||(bx===2&&bz===1)||(bx===1&&bz===0))continue;
     genBlock(bx,bz,{});
   }
   /* ---- PARK (SE block) ---- */
@@ -2394,9 +2492,11 @@ function buildSpecials(){
   /* ---- shop interactables ---- */
   buildings.forEach(function(b){
     if(b.type==='shop'||b.type==='pub'){
-      var isSpecial=(b.kind==='supermarket'||b.kind==='petrol');
-      if(!isSpecial)interactables.push({x:b.door.x,z:b.door.z,r:3.4,label:'Enter '+(b.name||'shop'),kind:'building',ref:b});
-      addPOI(b.door.x,b.door.z,b.name||'Shop',b.kind==='pub'?'🍺':b.kind==='cafe'?'☕':b.kind==='chippy'?'🍟':'🛍️');
+      var isSpecial=(b.kind==='supermarket'||b.kind==='petrol'||b.kind==='dealer');
+      if(!isSpecial){
+        interactables.push({x:b.door.x,z:b.door.z,r:3.4,label:'Enter '+(b.name||'shop'),kind:'building',ref:b});
+        addPOI(b.door.x,b.door.z,b.name||'Shop',b.kind==='pub'?'🍺':b.kind==='cafe'?'☕':b.kind==='chippy'?'🍟':'🛍️');
+      }
     }
   });
   /* ---- bus stops ---- */
@@ -2896,6 +2996,16 @@ function buildVehicleMesh(v){
   scene.add(g);
   v._dynRecs=dynRegisterGroup(g); /* shared-material parts render via dynamic instancing */
 }
+var DEALER_CARS=[
+  {id:'hatch',name:'Compact Hatch',price:0,color:0xa81224,maxSpeed:17,accel:5.2,desc:'Reliable daily driver'},
+  {id:'gt',name:'City GT Coupe',price:350,color:0x1d4ed8,maxSpeed:23,accel:7.4,desc:'Sharp handling & fast launch'},
+  {id:'saloon',name:'Executive Saloon',price:600,color:0x1f2937,maxSpeed:25,accel:7.8,desc:'Smooth high-speed cruiser'},
+  {id:'apex',name:'Apex Supercar',price:1200,color:0xf59e0b,maxSpeed:30,accel:9.8,desc:'Fastest machine in CityPulse'}
+];
+function dealerCarById(id){
+  for(var i=0;i<DEALER_CARS.length;i++)if(DEALER_CARS[i].id===id)return DEALER_CARS[i];
+  return DEALER_CARS[0];
+}
 function createVehicle(o){
   var v={id:vehId++,type:o.type||'car',color:o.color!==undefined?o.color:pickR(CAR_COLORS),
     cargoTxt:o.cargoTxt,heading:o.heading||0,speed:0,mode:o.mode||'parked',
@@ -2904,12 +3014,37 @@ function createVehicle(o){
     dest:{ix:2,iz:2},ignoreLights:!!o.ignoreLights,lightbarOn:false,
     finalPoint:null,onArrive:null,loopMode:false,routeLoop:null,routeIdx:0,
     stopCd:{},binCd:{},slowStop:null,dwellT:0,fuel:o.fuel!==undefined?o.fuel:1,damage:o.damage||0,
-    hasAI:true,playerOwned:!!o.playerOwned,wheelMeshes:[],frontPivots:[],accel:o.type==='bus'||o.type==='lorry'||o.type==='garbage'||o.type==='fire'?3.2:5.2};
+    hasAI:true,playerOwned:!!o.playerOwned,carId:o.carId||null,displayOnly:!!o.displayOnly,
+    wheelMeshes:[],frontPivots:[],
+    accel:o.accel||(o.type==='bus'||o.type==='lorry'||o.type==='garbage'||o.type==='fire'?3.2:5.2)};
   buildVehicleMesh(v);
   v.group.position.set(o.x||0,0,o.z||0);
   v.group.rotation.y=-v.heading;
   vehicles.push(v);
   return v;
+}
+function swapOwnedCar(carId,atDealer){
+  var spec=dealerCarById(carId);
+  var old=window.__playerCar;
+  var sx=-14,sz=37.9,sh=0,wasDriving=false;
+  if(atDealer){sx=0;sz=-38.5;sh=0;}
+  else if(old){sx=old.group.position.x;sz=old.group.position.z;sh=old.heading;wasDriving=(P.state==='drive'&&P.vehicle===old);}
+  if(old){
+    if(old._dynRecs)old._dynRecs.forEach(dynUnregister);
+    old.group.traverse(function(o){
+      if(o.isMesh&&o.material&&o.material.map){o.material.map.dispose();o.material.dispose();}
+    });
+    scene.remove(old.group);
+    var idx=vehicles.indexOf(old);
+    if(idx>=0)vehicles.splice(idx,1);
+  }
+  var nv=createVehicle({type:'car',color:spec.color,mode:wasDriving?'player':'parked',playerOwned:true,carId:spec.id,maxSpeed:spec.maxSpeed,accel:spec.accel,fuel:1,damage:0});
+  nv.group.position.set(sx,0,sz);nv.heading=sh;nv.group.rotation.y=-sh;
+  nv.hasAI=false;
+  window.__playerCar=nv;
+  G.activeCarId=spec.id;
+  if(wasDriving)P.vehicle=nv;
+  return nv;
 }
 /* ---- road-route helpers ---- */
 function laneCoord(axis,roadIdx,dirIdx){
@@ -3404,10 +3539,17 @@ function spawnTrafficAndParked(){
     pv.hasAI=false;
   }
   /* player's own car: distinctive red hatch parked at the kerb on High Street, by the square */
-  var own=createVehicle({type:'car',color:0xa81224,mode:'parked',playerOwned:true,maxSpeed:17});
+  var own=createVehicle({type:'car',color:0xa81224,mode:'parked',playerOwned:true,carId:'hatch',maxSpeed:17,accel:5.2});
   own.group.position.set(-14,0,37.9);own.heading=0;own.group.rotation.y=0;
   own.hasAI=false;own.fuel=0.85;own.damage=0;
   window.__playerCar=own;
+  /* CityPulse Motors showroom display cars (non-driveable; buy via Garage menu) */
+  [['gt',-8],['saloon',0],['apex',8]].forEach(function(dc){
+    var sp=dealerCarById(dc[0]);
+    var dv=createVehicle({type:'car',color:sp.color,mode:'parked',carId:sp.id,displayOnly:true,maxSpeed:sp.maxSpeed,accel:sp.accel});
+    dv.group.position.set(dc[1],0,-47.5);dv.heading=Math.PI/2;dv.group.rotation.y=-dv.heading;
+    dv.hasAI=false;
+  });
   /* a couple of hidden spare event cars (chase villain starts as normal traffic vehicle) */
 }
 function applyTrafficDensity(){
@@ -4919,6 +5061,136 @@ function updateFountain(){
   }
   fountain.geo.attributes.position.needsUpdate=true;
 }
+/* ---------- police & wanted system ---------- */
+var _wantedCop=null, _wantedRetargetT=0, _redLightCd=0, _speedWarnCd=0;
+function pickWantedCop(){
+  var busy=[EV.chase&&EV.chase.police,EV.accident&&EV.accident.police];
+  var cands=[window.__patrolPolice,window.__policeCar];
+  for(var i=0;i<cands.length;i++){
+    var c=cands[i];
+    if(c&&busy.indexOf(c)<0&&vehicles.indexOf(c)>=0)return c;
+  }
+  return null;
+}
+function addWanted(stars,reason){
+  if(!G.started||G.paused||G.wantedGrace>0)return;
+  var prev=G.wanted||0;
+  G.wanted=clamp(prev+stars,1,3);
+  G.wantedHeat=(G.wanted===1?14:(G.wanted===2?18:24));
+  G.wantedGrace=3.2;
+  G.policeBustT=0;
+  var cop=pickWantedCop();
+  if(cop){
+    _wantedCop=cop;
+    cop.lightbarOn=true;
+    cop.ignoreLights=true;
+    cop.maxSpeed=16+G.wanted*3;
+    _wantedRetargetT=0;
+  }
+  if(G.wanted>prev){
+    auDing();
+    showToast('🚨 Wanted '+('★'.repeat(G.wanted))+' — '+reason);
+    if(G.wanted>=2)showTicker('🚓 Police pursuit active! Evade the siren or stop to pay the fine.',7);
+  }else if(reason){
+    showToast('🚨 '+reason+' ('+'★'.repeat(G.wanted)+')');
+  }
+}
+function clearWanted(busted){
+  var fine=0;
+  if(busted&&G.wanted>0){
+    fine=Math.min(G.money,40*G.wanted);
+    G.money=Math.max(0,G.money-fine);
+    if(P.vehicle&&P.state==='drive')P.vehicle.speed=0;
+    auCash();
+    showToast(fine>0?('🚓 Busted! Paid '+fmtMoney(fine)+' fine'):'🚓 Stopped by police — let off with a warning');
+  }else if(G.wanted>0){
+    showToast('✅ Lost the police! Stay out of trouble.');
+  }
+  G.wanted=0;G.wantedHeat=0;G.policeBustT=0;G.wantedGrace=busted?5:2;
+  if(_wantedCop){
+    _wantedCop.lightbarOn=false;
+    _wantedCop.ignoreLights=false;
+    _wantedCop.maxSpeed=14;
+    if(_wantedCop.mode!=='parked')resumeAI(_wantedCop);
+    _wantedCop=null;
+  }
+}
+function checkTrafficViolations(v,dt){
+  if(!G.started||G.paused||!v)return;
+  if(_redLightCd>0)_redLightCd-=dt;
+  if(_speedWarnCd>0)_speedWarnCd-=dt;
+  var spd=Math.abs(v.speed);
+  var p=v.group.position;
+  /* excessive speeding past a police car (> ~54 mph) */
+  if(spd>24&&_speedWarnCd<=0){
+    var cops=[window.__patrolPolice,window.__policeCar];
+    for(var ci=0;ci<cops.length;ci++){
+      var cp=cops[ci];
+      if(cp&&dist2d(p.x,p.z,cp.group.position.x,cp.group.position.z)<55){
+        _speedWarnCd=8;
+        addWanted(1,'Speeding past police!');
+        break;
+      }
+    }
+  }
+  /* running a red light at a signalized intersection */
+  if(spd>5.5&&_redLightCd<=0&&typeof isSignalized==='function'&&typeof lightForDir==='function'){
+    var ni=nearestIntersection(p.x,p.z);
+    if(isSignalized(ni.ix,ni.iz)){
+      var jx=ROADS[ni.ix],jz=ROADS[ni.iz];
+      var jh=Math.max(roadHalf(ni.ix),roadHalf(ni.iz));
+      if(Math.abs(p.x-jx)<jh*0.85&&Math.abs(p.z-jz)<jh*0.85){
+        var ax=Math.abs(Math.cos(v.heading))>Math.abs(Math.sin(v.heading))?'H':'V';
+        var dirIdx=ax==='H'?(Math.cos(v.heading)>=0?0:2):(Math.sin(v.heading)>=0?1:3);
+        if(lightForDir(dirIdx)==='red'){
+          _redLightCd=6.5;
+          addWanted(1,'Red light violation!');
+        }
+      }
+    }
+  }
+}
+function updateWanted(dt){
+  if(G.wantedGrace>0)G.wantedGrace-=dt;
+  if(!G.wanted||G.wanted<=0)return;
+  if(!_wantedCop||vehicles.indexOf(_wantedCop)<0){
+    _wantedCop=pickWantedCop();
+    if(_wantedCop){_wantedCop.lightbarOn=true;_wantedCop.ignoreLights=true;_wantedCop.maxSpeed=16+G.wanted*3;}
+  }
+  var pp=playerPos();
+  var closest=9999;
+  if(_wantedCop){
+    closest=dist2d(_wantedCop.group.position.x,_wantedCop.group.position.z,pp.x,pp.z);
+    _wantedRetargetT-=dt;
+    if(_wantedRetargetT<=0){
+      _wantedRetargetT=1.1;
+      if(_wantedCop.mode==='parked')_wantedCop.mode='scripted';
+      commandGotoPoint(_wantedCop,clamp(pp.x,-165,165),clamp(pp.z,-165,165),{ignoreLights:true,maxSpeed:16+G.wanted*3});
+    }
+  }
+  var pSpd=P.state==='drive'&&P.vehicle?Math.abs(P.vehicle.speed):0;
+  if(closest<10&&pSpd<3.2){
+    G.policeBustT+=dt;
+    if(G.policeBustT>=1.8){clearWanted(true);return;}
+  }else{
+    G.policeBustT=Math.max(0,G.policeBustT-dt*0.7);
+  }
+  if(closest>58){
+    G.wantedHeat-=dt;
+    if(G.wantedHeat<=0){
+      if(G.wanted>1){
+        G.wanted--;
+        G.wantedHeat=G.wanted===1?14:18;
+        if(_wantedCop)_wantedCop.maxSpeed=16+G.wanted*3;
+        showToast('💨 Heat cooling down ('+'★'.repeat(G.wanted)+')');
+      }else{
+        clearWanted(false);
+      }
+    }
+  }else{
+    G.wantedHeat=Math.max(G.wantedHeat,8);
+  }
+}
 /* ---------- scheduler ---------- */
 function updateEvents(dt){
   updateMarket(dt);
@@ -4928,6 +5200,7 @@ function updateEvents(dt){
   if(EV.accident)updateAccident(dt);
   if(EV.chase)updateChase(dt);
   if(EV.jam)updateJam(dt);
+  if(G.started)updateWanted(dt);
   if(!G.activeMajorEvent){
     G.eventTimer-=dt;
     if(G.eventTimer<=0)triggerRandomEvent();
@@ -4979,7 +5252,10 @@ function vehicleDisplayName(v){
   if(v.type==='taxi')return 'the taxi 🚕';
   if(v.type==='van')return 'the van';
   if(v.type==='lorry')return 'the lorry';
-  if(v.playerOwned)return 'your red car 🚗';
+  if(v.playerOwned){
+    var dc=typeof dealerCarById==='function'?dealerCarById(v.carId||G.activeCarId):null;
+    return 'your '+(dc?dc.name:'car')+' 🚗';
+  }
   return 'the car';
 }
 function vehicleDoorWorld(v,side,out){
@@ -5210,9 +5486,13 @@ function knockPed(pd,v){
   auCrash(Math.abs(P.vehicle?P.vehicle.speed:4));
   showToast('⚠️ You clipped someone! They’re sitting down — they’ll be fine.');
   if(JOB.active)JOB.active.crashes=(JOB.active.crashes||0)+1;
+  if(P.state==='drive'&&typeof addWanted==='function'){
+    addWanted(Math.abs(P.vehicle?P.vehicle.speed:0)>6?2:1,'Reckless driving!');
+  }
   if(Math.random()<0.4)showTicker('⚠️ Pedestrian struck on '+roadLabelAt(pd.group.position.x,pd.group.position.z));
 }
 function enterVehicle(v){
+  if(v.displayOnly){if(typeof openDealerMenu==='function')openDealerMenu();return;}
   if(v.type==='bus'){
     boardBus(v);return;
   }
@@ -5347,6 +5627,7 @@ function updateDrive(dt){
   engineUpdate(clamp(Math.abs(v.speed)/Math.max(maxF,1)*0.7+throttle*0.35,0,1),true);
   /* collisions */
   driveCollisions(v,prevSpeed,dt);
+  if(typeof checkTrafficViolations==='function')checkTrafficViolations(v,dt);
   /* headlights spot */
   var night=isNightNow();
   var lightsOn=v._lightsOn||night;
@@ -5426,6 +5707,9 @@ function driveCollisions(v,prevSpeed,dt){
         v.speed*=0.35;
         if(o.mode==='ai'||o.mode==='scripted')o.speed=Math.max(0,prevSpeed*0.4);
         impact(prevSpeed);
+        if(Math.abs(prevSpeed)>6&&typeof addWanted==='function'){
+          addWanted(1,o.type==='police'?'Hit a police car!':'Hit and run!');
+        }
         showToast('💥 Bump! Mind how you drive — the garage bill won’t pay itself');
       }else if(Math.abs(prevSpeed)<=2.4){
         v.speed*=0.6;
@@ -5478,6 +5762,8 @@ function computeInteract(){
           return{label:'⛽ Refuel',kind:'fuel',data:it};
         if(it.kind==='repair'&&dist2d(v.group.position.x,v.group.position.z,it.x,it.z)<6&&v.damage>1)
           return{label:'🔧 Repair car',kind:'repair',data:it};
+        if(it.kind==='dealer'&&dist2d(v.group.position.x,v.group.position.z,it.x,it.z)<it.r+4.5)
+          return{label:'🏎️ Open Garage (Buy / Switch Car)',kind:'dealer',data:it};
       }
     }
     return{label:'🚪 Get out',kind:'exitcar'};
@@ -5491,6 +5777,7 @@ function computeInteract(){
   /* vehicles */
   for(var vi=0;vi<vehicles.length;vi++){
     var veh=vehicles[vi];
+    if(veh.displayOnly)continue;
     if(veh.type==='bus'){
       if(Math.abs(veh.speed)<0.8){
         var bd2=vehicleDoorWorld(veh,-1);
@@ -5503,7 +5790,7 @@ function computeInteract(){
     var ddv=dist2d(gp.x,gp.z,door.x,door.z);
     if(ddv<3.8){
       var moving=(veh.mode==='ai'||veh.mode==='scripted')&&Math.abs(veh.speed)>1.2;
-      cands.push({label:(moving?'🚗 Wait for it to stop…':'🚗 Get in '+(veh.playerOwned?'your car':vehicleDisplayName(veh))),kind:'vehicle',data:veh,dist:ddv});
+      cands.push({label:(moving?'🚗 Wait for it to stop…':'🚗 Get in '+vehicleDisplayName(veh)),kind:'vehicle',data:veh,dist:ddv});
     }
   }
   /* static interactables */
@@ -5548,7 +5835,7 @@ function nearestDriveableVehicle(x,z,maxD){
   var best=null,bd=maxD;
   for(var i=0;i<vehicles.length;i++){
     var v=vehicles[i];
-    if(v.type==='bus'||v.type==='fire'||v.type==='ambulance'||v.type==='garbage')continue;
+    if(v.displayOnly||v.type==='bus'||v.type==='fire'||v.type==='ambulance'||v.type==='garbage')continue;
     var d=dist2d(x,z,v.group.position.x,v.group.position.z);
     if(d<bd){bd=d;best=v;}
   }
@@ -5568,6 +5855,7 @@ function doInteract(){
   if(!G.started||G.paused)return;
   var c=P.currentInteract||computeInteract();
   if(!c){P.interactDirty=true;return;}
+  if(c.kind==='dealer'){if(typeof openDealerMenu==='function')openDealerMenu();return;}
   if(c.kind==='exitcar'){
     var vehX=P.vehicle;
     if(vehX&&vehX.fuel<=0.001&&Math.abs(vehX.speed)<0.6){
@@ -6134,6 +6422,12 @@ function updateHUD(){
   el('driveMeters').style.display=driving?'block':'none';
   el('speedo').style.display=driving?'flex':'none';
   el('jobBadge').style.display=JOB.active?'inline-block':'none';
+  var wb=el('wantedBadge');
+  if(wb){
+    var wLvl=G.wanted||0;
+    if(wLvl>0){wb.style.display='block';wb.textContent='★'.repeat(wLvl);}
+    else wb.style.display='none';
+  }
   if(driving&&P.vehicle){
     var v=P.vehicle;
     el('fuelBar').style.width=Math.round(v.fuel*100)+'%';
@@ -6563,16 +6857,86 @@ function updateTouchMode(){
 /* ---------- UI binding ---------- */
 function bindHold(id,down,up){
   var b=el(id);if(!b)return;
+  var activePid=null;
   b.addEventListener('pointerdown',function(e){
     e.preventDefault();
+    activePid=e.pointerId;
+    try{b.setPointerCapture(e.pointerId);}catch(err){}
     b.classList.add('held');
     if(down)down();
   });
-  function end(e){b.classList.remove('held');if(up)up();}
+  function end(e){
+    if(activePid!==null&&e&&e.pointerId!==undefined&&e.pointerId!==activePid)return;
+    activePid=null;
+    b.classList.remove('held');
+    if(up)up();
+  }
   b.addEventListener('pointerup',end);
   b.addEventListener('pointercancel',end);
-  b.addEventListener('pointerleave',end);
+  b.addEventListener('lostpointercapture',end);
   b.addEventListener('contextmenu',function(e){e.preventDefault();});
+}
+function renderDealerMenu(){
+  var list=el('dealerList'),bal=el('dealerMoney');
+  if(!list||typeof DEALER_CARS==='undefined')return;
+  if(bal)bal.textContent=fmtMoney(G.money);
+  list.innerHTML='';
+  var owned=G.ownedCars||['hatch'];
+  DEALER_CARS.forEach(function(car){
+    var isOwned=owned.indexOf(car.id)>=0;
+    var isActive=(G.activeCarId||'hatch')===car.id;
+    var hex='#'+car.color.toString(16).padStart(6,'0');
+    var row=document.createElement('div');
+    row.className='dealerRow'+(isActive?' active':'');
+    var meta=document.createElement('div');meta.className='dealerMeta';
+    var sw=document.createElement('span');sw.className='dealerSwatch';sw.style.background=hex;
+    var info=document.createElement('div');info.className='dealerInfo';
+    var nm=document.createElement('b');nm.textContent=car.name;
+    var sm=document.createElement('small');
+    sm.textContent='Top '+Math.round(car.maxSpeed*2.237)+' mph · Accel '+car.accel.toFixed(1)+' · '+car.desc;
+    info.appendChild(nm);info.appendChild(sm);
+    meta.appendChild(sw);meta.appendChild(info);
+    var btn=document.createElement('button');
+    if(isActive){
+      btn.className='dealerBtn active';btn.textContent='Active';btn.disabled=true;
+    }else if(isOwned){
+      btn.className='dealerBtn drive';btn.textContent='Drive';
+    }else{
+      btn.className='dealerBtn';btn.textContent='Buy '+fmtMoney(car.price);
+      if(G.money<car.price)btn.disabled=true;
+    }
+    btn.addEventListener('click',function(){buyOrSelectDealerCar(car.id);});
+    row.appendChild(meta);row.appendChild(btn);
+    list.appendChild(row);
+  });
+}
+function buyOrSelectDealerCar(carId){
+  if(typeof dealerCarById!=='function'||typeof swapOwnedCar!=='function')return;
+  var car=dealerCarById(carId);
+  if(!Array.isArray(G.ownedCars))G.ownedCars=['hatch'];
+  if(G.ownedCars.indexOf(car.id)<0){
+    if(G.money<car.price){showToast('💷 Need '+fmtMoney(car.price)+' for '+car.name);return;}
+    G.money-=car.price;
+    G.ownedCars.push(car.id);
+    auCash();
+    showToast('🎉 Purchased '+car.name+' −'+fmtMoney(car.price));
+  }else{
+    auDing();
+    showToast('🚗 Switched to '+car.name+' (parked outside)');
+  }
+  swapOwnedCar(car.id,true);
+  saveProgress();
+  updateHUD();
+  renderDealerMenu();
+}
+function openDealerMenu(){
+  if(!G.started)return;
+  clearStuckInput();
+  renderDealerMenu();
+  el('dealerMenu').classList.add('on');
+}
+function closeDealerMenu(){
+  el('dealerMenu').classList.remove('on');
 }
 function setSound(on){
   G.soundOn=on;
@@ -6585,7 +6949,7 @@ function togglePause(force){
   G.paused=force!==undefined?force:!G.paused;
   el('pauseMenu').classList.toggle('on',G.paused);
   G._forceRender=true;
-  if(G.paused){engineUpdate(0,false);saveProgress();}
+  if(G.paused){closeDealerMenu();engineUpdate(0,false);saveProgress();}
 }
 function startGame(){
   if(G.started)return;
@@ -6637,6 +7001,8 @@ function bindUI(){
   el('btnResume').addEventListener('click',function(){togglePause(false);});
   el('btnHelp2').addEventListener('click',function(){el('helpMenu').classList.add('on');});
   el('btnCloseHelp').addEventListener('click',function(){el('helpMenu').classList.remove('on');});
+  el('btnCloseDealer').addEventListener('click',closeDealerMenu);
+  el('dealerMenu').addEventListener('click',function(e){if(e.target===el('dealerMenu'))closeDealerMenu();});
   el('btnExportSave').addEventListener('click',exportSave);
   el('btnImportSave').addEventListener('click',function(){el('saveFileInput').value='';el('saveFileInput').click();});
   el('saveFileInput').addEventListener('change',function(e){
@@ -6645,6 +7011,7 @@ function bindUI(){
   });
   el('btnRestart').addEventListener('click',function(){try{localStorage.removeItem(SAVE_KEY);}catch(e){} location.reload();});
   el('btnQuit').addEventListener('click',function(){
+    closeDealerMenu();
     togglePause(false);
     G.started=false;
     G._forceRender=true;
@@ -6774,33 +7141,45 @@ function bindUI(){
     camDist=clamp(camDist+e.deltaY*0.01,3,17);
   },{passive:false});
   canvas.addEventListener('contextmenu',function(e){e.preventDefault();});
-  /* virtual joystick */
+  /* virtual joystick (deadzone + smooth curve + pointer-capture safety) */
   var joyBase=el('joyBase'),joyKnob=el('joyKnob');
   var joyId=null;
   function joyMove(e){
     var r=joyBase.getBoundingClientRect();
     var cx=r.left+r.width/2,cy=r.top+r.height/2;
     var dx=e.clientX-cx,dy=e.clientY-cy;
-    var len=Math.hypot(dx,dy),max=42;
-    if(len>max){dx=dx/len*max;dy=dy/len*max;}
-    joy.x=dx/max;joy.y=dy/max;
-    joyKnob.style.transform='translate('+dx+'px,'+dy+'px)';
+    var max=Math.max(36,r.width*0.36);
+    var len=Math.hypot(dx,dy);
+    if(len>max){dx=dx/len*max;dy=dy/len*max;len=max;}
+    var nx=dx/max,ny=dy/max,mag=len/max,dead=0.10;
+    if(mag<dead){joy.x=0;joy.y=0;}
+    else{
+      var scaled=(mag-dead)/(1-dead);
+      var curved=scaled*scaled*0.45+scaled*0.55;
+      joy.x=(nx/mag)*curved;
+      joy.y=(ny/mag)*curved;
+    }
+    joyKnob.style.transform='translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px)';
   }
   joyBase.addEventListener('pointerdown',function(e){
     e.preventDefault();joyId=e.pointerId;
-    joyBase.setPointerCapture(e.pointerId);
+    try{joyBase.setPointerCapture(e.pointerId);}catch(err){}
+    joyBase.classList.add('active');
     joy.active=true;joyMove(e);
   });
   joyBase.addEventListener('pointermove',function(e){
     if(e.pointerId===joyId&&joy.active)joyMove(e);
   });
   function joyEnd(e){
-    if(e.pointerId!==joyId)return;
+    if(e&&e.pointerId!==undefined&&e.pointerId!==joyId)return;
     joyId=null;joy.active=false;joy.x=0;joy.y=0;
+    joyBase.classList.remove('active');
     joyKnob.style.transform='translate(0px,0px)';
   }
   joyBase.addEventListener('pointerup',joyEnd);
   joyBase.addEventListener('pointercancel',joyEnd);
+  joyBase.addEventListener('lostpointercapture',joyEnd);
+  joyBase.addEventListener('contextmenu',function(e){e.preventDefault();});
 }
 /* ---------- main loop ---------- */
 var lastNow=performance.now();
@@ -6867,6 +7246,8 @@ function serializeSave(){
     version:SAVE_VERSION,savedAt:new Date().toISOString(),
     money:G.money,energy:G.energy,clockMin:G.clockMin,quality:G.quality,soundOn:G.soundOn,
     volume:G.volume!==undefined?G.volume:0.55,timeScale:G.timeScale,trafficDensity:G.trafficDensity,
+    ownedCars:Array.isArray(G.ownedCars)?G.ownedCars.slice():['hatch'],
+    activeCarId:G.activeCarId||'hatch',
     x:pp.x,z:pp.z,heading:P.heading,
     gps:gpsPin?{x:gpsPin.x,z:gpsPin.z}:null
   };
@@ -6889,6 +7270,21 @@ function applySaveData(d){
   if(isFinite(d.volume)){G.volume=clamp(d.volume,0,1);var rv=el('rngVolume');if(rv)rv.value=Math.round(G.volume*100);}
   if(isFinite(d.timeScale)&&(d.timeScale===1.2||d.timeScale===3||d.timeScale===8)){G.timeScale=d.timeScale;var st=el('selTime');if(st)st.value=String(d.timeScale);}
   if(isFinite(d.trafficDensity)&&d.trafficDensity>=1&&d.trafficDensity<=3){G.trafficDensity=Math.round(d.trafficDensity);var rt=el('rngTraffic');if(rt)rt.value=String(d.trafficDensity);}
+  if(Array.isArray(d.ownedCars)&&typeof DEALER_CARS!=='undefined'){
+    var validIds=DEALER_CARS.map(function(c){return c.id;});
+    var cleaned=['hatch'];
+    for(var oi=0;oi<d.ownedCars.length;oi++){
+      var cid=d.ownedCars[oi];
+      if(typeof cid==='string'&&validIds.indexOf(cid)>=0&&cleaned.indexOf(cid)<0)cleaned.push(cid);
+    }
+    G.ownedCars=cleaned;
+  }
+  if(typeof d.activeCarId==='string'&&Array.isArray(G.ownedCars)&&G.ownedCars.indexOf(d.activeCarId)>=0){
+    G.activeCarId=d.activeCarId;
+    if(typeof swapOwnedCar==='function'&&window.__playerCar&&window.__playerCar.carId!==G.activeCarId){
+      swapOwnedCar(G.activeCarId,false);
+    }
+  }
   if(d.gps===null)gpsPin=null;
   else if(d.gps&&isFinite(d.gps.x)&&isFinite(d.gps.z))gpsPin={x:clamp(d.gps.x,-AVENUE_EDGE,AVENUE_EDGE),z:clamp(d.gps.z,-AVENUE_EDGE,AVENUE_EDGE)};
   if(PLAYER_GROUP&&isFinite(d.x)&&isFinite(d.z)){

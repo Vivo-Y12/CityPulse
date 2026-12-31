@@ -34,7 +34,9 @@ var G={
   weather:'clear', weatherTarget:0, nextWx:0, tempC:11,
   fpsAvg:16, lowQTimer:0,
   eventTimer:55, activeMajorEvent:null,
-  dayEver:0
+  dayEver:0,
+  ownedCars:['hatch'], activeCarId:'hatch',
+  wanted:0, wantedHeat:0, wantedGrace:0, policeBustT:0, policeCd:0
 };
 var BASE_DATE=new Date(2026,11,27,9,15,0);
 function gameDate(){return new Date(BASE_DATE.getTime()+G.clockMin*60000);}
@@ -592,7 +594,7 @@ function dynMakeIM(b){
 function dynBucket(geo,mat){
   var k=geo.uuid+'|'+mat.uuid,b=DYN_BUCKETS[k];
   if(!b){
-    b={geo:geo,mat:mat,parts:[],cap:64,im:null};
+    b={geo:geo,mat:mat,parts:[],cap:64,im:null,dirty:true};
     b.im=dynMakeIM(b);scene.add(b.im);
     DYN_BUCKETS[k]=b;DYN_ORDER.push(b);
   }
@@ -601,8 +603,12 @@ function dynBucket(geo,mat){
 function dynGrow(b){
   var parts=b.parts;
   b.cap*=2;b.im=dynMakeIM(b);
-  for(var i=0;i<parts.length;i++)b.im.setMatrixAt(i,parts[i]._m||DYN_ZERO);
+  for(var i=0;i<parts.length;i++){
+    var pr=parts[i];
+    b.im.setMatrixAt(i,(pr._lastVis&&pr._m)?pr._m:DYN_ZERO);
+  }
   b.im.count=parts.length;b.im.instanceMatrix.needsUpdate=true;
+  b.dirty=true;
   /* scene swap handled by caller via old ref below */
   return b.im;
 }
@@ -613,17 +619,18 @@ function dynAssign(rec){
   if(rec.bucket&&rec.key===k)return;
   if(rec.bucket){
     var ob=rec.bucket,last=ob.parts.pop();
-    if(rec.slot<ob.parts.length){last.slot=rec.slot;ob.parts[rec.slot]=last;}
+    if(rec.slot<ob.parts.length){last.slot=rec.slot;last._dirty=true;ob.parts[rec.slot]=last;}
+    ob.dirty=true;
     rec.bucket=null;rec.slot=-1;
   }
   var b=dynBucket(g,m),grew=null;
   if(b.parts.length>=b.cap){
     var oldIM=b.im;grew=dynGrow(b);scene.remove(oldIM);if(oldIM)oldIM.dispose();scene.add(grew);
   }
-  rec.slot=b.parts.length;b.parts.push(rec);rec.bucket=b;rec.key=k;
+  rec.slot=b.parts.length;rec._dirty=true;b.dirty=true;b.parts.push(rec);rec.bucket=b;rec.key=k;
 }
 function dynRegister(mesh){
-  var rec={obj:mesh,bucket:null,slot:-1,key:null,_m:null};
+  var rec={obj:mesh,bucket:null,slot:-1,key:null,_m:new THREE.Matrix4(),_lastVis:null,_dirty:true};
   dynAssign(rec);
   DYN_ALL.push(rec);
   mesh.visible=false; /* the InstancedMesh draws it now */
@@ -632,7 +639,8 @@ function dynRegister(mesh){
 function dynUnregister(rec){
   if(rec.bucket){
     var ob=rec.bucket,last=ob.parts.pop();
-    if(rec.slot<ob.parts.length){last.slot=rec.slot;ob.parts[rec.slot]=last;}
+    if(rec.slot<ob.parts.length){last.slot=rec.slot;last._dirty=true;ob.parts[rec.slot]=last;}
+    ob.dirty=true;
     rec.bucket=null;rec.slot=-1;
   }
   var i=DYN_ALL.indexOf(rec);
@@ -645,23 +653,39 @@ function dynRegisterGroup(group){
   });
   return recs;
 }
+function dynMatEq(a,b){
+  var ae=a.elements,be=b.elements;
+  for(var i=0;i<16;i++)if(ae[i]!==be[i])return false;
+  return true;
+}
 function syncDynamicInstances(){
   if(!DYN_ALL.length)return;
-  for(var i=0;i<vehicles.length;i++)if(vehicles[i].group)vehicles[i].group.updateMatrixWorld(true);
-  for(var j=0;j<PEDS.length;j++)PEDS[j].group.updateMatrixWorld(true);
-  if(typeof PLAYER_GROUP!=='undefined'&&PLAYER_GROUP)PLAYER_GROUP.updateMatrixWorld(true);
+  for(var i=0;i<vehicles.length;i++){var vg=vehicles[i].group;if(vg&&vg.visible)vg.updateMatrixWorld(true);}
+  for(var j=0;j<PEDS.length;j++){var pg=PEDS[j].group;if(pg&&pg.visible)pg.updateMatrixWorld(true);}
+  if(typeof PLAYER_GROUP!=='undefined'&&PLAYER_GROUP&&PLAYER_GROUP.visible)PLAYER_GROUP.updateMatrixWorld(true);
   for(var d=0;d<DYN_ALL.length;d++){
     var rec=DYN_ALL[d];dynAssign(rec);
-    if(!rec.bucket)continue;
+    var b=rec.bucket;if(!b)continue;
     var o=rec.obj,vis=true,p=o.parent;
     while(p){if(!p.visible){vis=false;break;}p=p.parent;}
-    if(vis)rec.bucket.im.setMatrixAt(rec.slot,o.matrixWorld);
-    else rec.bucket.im.setMatrixAt(rec.slot,DYN_ZERO);
+    if(vis){
+      if(rec._dirty||rec._lastVis!==true||!dynMatEq(rec._m,o.matrixWorld)){
+        rec._m.copy(o.matrixWorld);
+        rec._lastVis=true;rec._dirty=false;
+        b.im.setMatrixAt(rec.slot,rec._m);
+        b.dirty=true;
+      }
+    }else if(rec._dirty||rec._lastVis!==false){
+      rec._lastVis=false;rec._dirty=false;
+      b.im.setMatrixAt(rec.slot,DYN_ZERO);
+      b.dirty=true;
+    }
   }
-  DYN_ORDER.forEach(function(b){
-    b.im.count=b.parts.length;
-    b.im.instanceMatrix.needsUpdate=true;
-  });
+  for(var bi=0;bi<DYN_ORDER.length;bi++){
+    var bk=DYN_ORDER[bi],cnt=bk.parts.length;
+    if(bk.im.count!==cnt){bk.im.count=cnt;bk.dirty=true;}
+    if(bk.dirty){bk.im.instanceMatrix.needsUpdate=true;bk.dirty=false;}
+  }
 }
 
 /* ============ AUDIO (all procedural) ============ */
@@ -781,7 +805,11 @@ addEventListener('keyup',function(e){keys[e.code]=false;});
 /* alt-tabbing mid-press must not leave keys (or the joystick) stuck down */
 function clearStuckInput(){
   keys={};keysJustDown={};joy.active=false;joy.x=0;joy.y=0;
-  touchFlags.gas=false;touchFlags.brake=false;
+  touchFlags.gas=false;touchFlags.brake=false;touchFlags.jump=false;touchFlags.interact=false;
+  var jb=el('joyBase'),jk=el('joyKnob');
+  if(jb)jb.classList.remove('active');
+  if(jk)jk.style.transform='translate(0px,0px)';
+  ['tGas','tBrake','tJump','tInteract','tHorn'].forEach(function(id){var b=el(id);if(b)b.classList.remove('held');});
 }
 addEventListener('blur',clearStuckInput);
 document.addEventListener('visibilitychange',function(){if(document.hidden)clearStuckInput();});

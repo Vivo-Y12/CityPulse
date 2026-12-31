@@ -39,7 +39,10 @@ function vehicleDisplayName(v){
   if(v.type==='taxi')return 'the taxi 🚕';
   if(v.type==='van')return 'the van';
   if(v.type==='lorry')return 'the lorry';
-  if(v.playerOwned)return 'your red car 🚗';
+  if(v.playerOwned){
+    var dc=typeof dealerCarById==='function'?dealerCarById(v.carId||G.activeCarId):null;
+    return 'your '+(dc?dc.name:'car')+' 🚗';
+  }
   return 'the car';
 }
 function vehicleDoorWorld(v,side,out){
@@ -270,9 +273,13 @@ function knockPed(pd,v){
   auCrash(Math.abs(P.vehicle?P.vehicle.speed:4));
   showToast('⚠️ You clipped someone! They’re sitting down — they’ll be fine.');
   if(JOB.active)JOB.active.crashes=(JOB.active.crashes||0)+1;
+  if(P.state==='drive'&&typeof addWanted==='function'){
+    addWanted(Math.abs(P.vehicle?P.vehicle.speed:0)>6?2:1,'Reckless driving!');
+  }
   if(Math.random()<0.4)showTicker('⚠️ Pedestrian struck on '+roadLabelAt(pd.group.position.x,pd.group.position.z));
 }
 function enterVehicle(v){
+  if(v.displayOnly){if(typeof openDealerMenu==='function')openDealerMenu();return;}
   if(v.type==='bus'){
     boardBus(v);return;
   }
@@ -407,6 +414,7 @@ function updateDrive(dt){
   engineUpdate(clamp(Math.abs(v.speed)/Math.max(maxF,1)*0.7+throttle*0.35,0,1),true);
   /* collisions */
   driveCollisions(v,prevSpeed,dt);
+  if(typeof checkTrafficViolations==='function')checkTrafficViolations(v,dt);
   /* headlights spot */
   var night=isNightNow();
   var lightsOn=v._lightsOn||night;
@@ -486,6 +494,9 @@ function driveCollisions(v,prevSpeed,dt){
         v.speed*=0.35;
         if(o.mode==='ai'||o.mode==='scripted')o.speed=Math.max(0,prevSpeed*0.4);
         impact(prevSpeed);
+        if(Math.abs(prevSpeed)>6&&typeof addWanted==='function'){
+          addWanted(1,o.type==='police'?'Hit a police car!':'Hit and run!');
+        }
         showToast('💥 Bump! Mind how you drive — the garage bill won’t pay itself');
       }else if(Math.abs(prevSpeed)<=2.4){
         v.speed*=0.6;
@@ -538,6 +549,8 @@ function computeInteract(){
           return{label:'⛽ Refuel',kind:'fuel',data:it};
         if(it.kind==='repair'&&dist2d(v.group.position.x,v.group.position.z,it.x,it.z)<6&&v.damage>1)
           return{label:'🔧 Repair car',kind:'repair',data:it};
+        if(it.kind==='dealer'&&dist2d(v.group.position.x,v.group.position.z,it.x,it.z)<it.r+4.5)
+          return{label:'🏎️ Open Garage (Buy / Switch Car)',kind:'dealer',data:it};
       }
     }
     return{label:'🚪 Get out',kind:'exitcar'};
@@ -551,6 +564,7 @@ function computeInteract(){
   /* vehicles */
   for(var vi=0;vi<vehicles.length;vi++){
     var veh=vehicles[vi];
+    if(veh.displayOnly)continue;
     if(veh.type==='bus'){
       if(Math.abs(veh.speed)<0.8){
         var bd2=vehicleDoorWorld(veh,-1);
@@ -563,7 +577,7 @@ function computeInteract(){
     var ddv=dist2d(gp.x,gp.z,door.x,door.z);
     if(ddv<3.8){
       var moving=(veh.mode==='ai'||veh.mode==='scripted')&&Math.abs(veh.speed)>1.2;
-      cands.push({label:(moving?'🚗 Wait for it to stop…':'🚗 Get in '+(veh.playerOwned?'your car':vehicleDisplayName(veh))),kind:'vehicle',data:veh,dist:ddv});
+      cands.push({label:(moving?'🚗 Wait for it to stop…':'🚗 Get in '+vehicleDisplayName(veh)),kind:'vehicle',data:veh,dist:ddv});
     }
   }
   /* static interactables */
@@ -608,7 +622,7 @@ function nearestDriveableVehicle(x,z,maxD){
   var best=null,bd=maxD;
   for(var i=0;i<vehicles.length;i++){
     var v=vehicles[i];
-    if(v.type==='bus'||v.type==='fire'||v.type==='ambulance'||v.type==='garbage')continue;
+    if(v.displayOnly||v.type==='bus'||v.type==='fire'||v.type==='ambulance'||v.type==='garbage')continue;
     var d=dist2d(x,z,v.group.position.x,v.group.position.z);
     if(d<bd){bd=d;best=v;}
   }
@@ -628,6 +642,7 @@ function doInteract(){
   if(!G.started||G.paused)return;
   var c=P.currentInteract||computeInteract();
   if(!c){P.interactDirty=true;return;}
+  if(c.kind==='dealer'){if(typeof openDealerMenu==='function')openDealerMenu();return;}
   if(c.kind==='exitcar'){
     var vehX=P.vehicle;
     if(vehX&&vehX.fuel<=0.001&&Math.abs(vehX.speed)<0.6){

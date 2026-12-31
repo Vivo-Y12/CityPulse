@@ -4,8 +4,8 @@ A 3D living British city sandbox built with Three.js (WebGL) and plain JavaScrip
 
 ## Play Live
 
-- **GitHub Pages:** https://vivo-y12.github.io/CityPulse/
-- **Single-file build:** https://vivo-y12.github.io/CityPulse/citypulse-game.html
+- **GitHub Pages (Recommended):** https://vivo-y12.github.io/CityPulse/ *(best for instant play, auto-updates, and fast repeat-visit caching)*
+- **Single-file build:** https://vivo-y12.github.io/CityPulse/citypulse-game.html *(portable offline file)*
 
 Every push to `main` automatically updates the live GitHub Pages site.
 
@@ -15,9 +15,10 @@ Every push to `main` automatically updates the live GitHub Pages site.
 - **Living Traffic & Pedestrians:** Left-hand UK-style traffic, red double-decker buses on routes, parked vehicles, emergency services, and pedestrians with daily routines.
 - **Day/Night Cycle & Weather:** Dynamic sun/moon sky lighting, automatic street and window lights at night, occasional rain with wet-road reflections, and procedural Web Audio (city ambience, engine, horn, sirens, rain).
 - **Autonomous City Events:** Traffic jams, accidents with emergency response, police chases, fires, street market, and garbage truck routes.
-- **Player Gameplay & Jobs:** Walk, drive, refuel, buy food, ride buses, complete taxi and delivery jobs, and place GPS waypoints on the square Big Map (`M`) alongside the circular HUD Minimap.
+- **Player Gameplay, Garage & Jobs:** Walk, drive, refuel, buy food, ride buses, complete taxi and delivery jobs, buy/switch upgraded cars at **CityPulse Motors** dealership & garage, and place GPS waypoints on the square Big Map (`M`) alongside the circular HUD Minimap.
+- **Police & Wanted System:** Red-light violations, speeding past patrol cars, and high-speed crashes raise wanted stars (`1–3`) with active police pursuit, evasion cooldowns, and fines.
 - **Graphics Quality Tiers:** `Low`, `Medium`, `High`, `Very High`, `Ultra`, `Extreme`, and `Auto` (dynamic scaling, pixel ratio, shadow maps, planar reflections on Medium+, HDR bloom, and anisotropy).
-- **Progress Backup:** Automatic `localStorage` saving (`citypulse-save-v1`) plus **Export save** / **Import save** JSON backup in the Pause menu.
+- **Mobile & Progress Backup:** Safe-area responsive touch controls with joystick deadzone/curve and pointer-capture safety, automatic `localStorage` saving (`citypulse-save-v1`), plus **Export save** / **Import save** JSON backup in the Pause menu.
 
 ## Controls
 

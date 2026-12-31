@@ -55,17 +55,34 @@ function phWaterCanvas() {
   if (phWaterCv) return phWaterCv;
   var S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
   var cx = cv.getContext('2d'), img = cx.createImageData(S, S), H = new Float32Array(S * S);
-  var W = [];
-  for (var i = 0; i < 24; i++) W.push([1 + (i * 7) % 13, 1 + (i * 5) % 13, i * 1.93, 1 + (i * 3) % 7, 1 + (i * 11) % 13]);
-  var TAU = 6.2831853;
-  for (var y = 0; y < S; y++) for (var x = 0; x < S; x++) {
-    var h = 0;
-    for (var i = 0; i < W.length; i++) {
-      var w = W[i];
-      h += Math.sin((w[0] * x + w[1] * y) / S * TAU + w[2]) / (1 + (w[0] + w[1]) * 0.35);
-      h += Math.sin((w[4] * x - w[1] * y) / S * TAU + w[2] * 1.7) / (1 + (w[4] + w[1]) * 0.35);
+  var W = [], wc = 24;
+  for (var i = 0; i < wc; i++) W.push([1 + (i * 7) % 13, 1 + (i * 5) % 13, i * 1.93, 1 + (i * 3) % 7, 1 + (i * 11) % 13]);
+  var TAU = 6.2831853, invS = TAU / S;
+  var a0 = new Float32Array(wc), a1 = new Float32Array(wc);
+  var sA = new Float32Array(wc * S), cA = new Float32Array(wc * S);
+  var sB = new Float32Array(wc * S), cB = new Float32Array(wc * S);
+  var sC = new Float32Array(wc * S), cC = new Float32Array(wc * S);
+  for (var wi = 0; wi < wc; wi++) {
+    var w = W[wi], off = wi * S;
+    a0[wi] = 1 / (1 + (w[0] + w[1]) * 0.35);
+    a1[wi] = 1 / (1 + (w[4] + w[1]) * 0.35);
+    for (var ti = 0; ti < S; ti++) {
+      var t0 = w[0] * ti * invS + w[2]; sA[off + ti] = Math.sin(t0); cA[off + ti] = Math.cos(t0);
+      var t1 = w[1] * ti * invS;        sB[off + ti] = Math.sin(t1); cB[off + ti] = Math.cos(t1);
+      var t2 = w[4] * ti * invS + w[2] * 1.7; sC[off + ti] = Math.sin(t2); cC[off + ti] = Math.cos(t2);
     }
-    H[y * S + x] = h;
+  }
+  for (var y = 0; y < S; y++) {
+    var row = y * S;
+    for (var x = 0; x < S; x++) {
+      var h = 0;
+      for (var k = 0; k < wc; k++) {
+        var o2 = k * S, xi = o2 + x, yi = o2 + y;
+        h += (sA[xi] * cB[yi] + cA[xi] * sB[yi]) * a0[k];
+        h += (sC[xi] * cB[yi] - cC[xi] * sB[yi]) * a1[k];
+      }
+      H[row + x] = h;
+    }
   }
   var ST = 30.0;
   for (var y = 0; y < S; y++) {

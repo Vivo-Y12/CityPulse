@@ -97,6 +97,27 @@ body.touch #speedo{bottom:230px}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#0a0f1c;z-index:100;font-weight:700}
 .spin{width:46px;height:46px;border-radius:50%;border:5px solid rgba(255,255,255,.15);border-top-color:#e63946;animation:sp 0.9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+#wantedBadge{display:none;margin-top:3px;font-size:14px;font-weight:900;letter-spacing:2px;color:#ffd75e;text-shadow:0 0 8px rgba(239,68,68,.9);animation:policePulse .65s infinite alternate}
+@keyframes policePulse{from{color:#60a5fa;text-shadow:0 0 8px rgba(59,130,246,.9)}to{color:#f87171;text-shadow:0 0 8px rgba(239,68,68,.95)}}
+#dealerList{display:flex;flex-direction:column;gap:8px;max-height:54vh;overflow-y:auto;text-align:left;margin-top:4px}
+.dealerRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.dealerRow.active{border-color:#ffb400;background:rgba(255,180,0,.12)}
+.dealerMeta{display:flex;align-items:center;gap:10px;min-width:0}
+.dealerSwatch{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.65);flex:0 0 auto}
+.dealerInfo b{display:block;font-size:14px}
+.dealerInfo small{display:block;font-size:11.5px;opacity:.8;margin-top:1px}
+.dealerBtn{padding:8px 12px;border-radius:10px;border:0;background:linear-gradient(180deg,#ffb400,#f39200);color:#141414;font-weight:850;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.dealerBtn.drive{background:#2a6fdb;color:#fff}
+.dealerBtn.active{background:#10b981;color:#052e16}
+.dealerBtn:disabled{opacity:.45;cursor:not-allowed}
+#joyBase.active{border-color:rgba(255,215,94,.85);background:rgba(255,255,255,.16);box-shadow:0 0 18px rgba(255,180,0,.28)}
+#joyBase.active #joyKnob{background:rgba(255,215,94,.58);border-color:#fff}
+.tBtn{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;transition:transform .08s,background .1s}
+.tBtn:active,.tBtn.held{transform:scale(.93)}
+body.touch #topLeft{top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left))}
+body.touch #topRight{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+body.touch #joyBase{left:max(18px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom))}
+body.touch #touchBtns{right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom))}
 @media (max-width:700px){
  #mapCanvas{width:100%;height:100%}
  #minimap{width:150px;height:150px;padding:0}
@@ -104,10 +125,13 @@ body.touch #speedo{bottom:230px}
  #money{font-size:18px}
  #clock{font-size:13px}
  #jobCard{width:196px}
- #ticker{max-width:88vw;font-size:12px;top:auto;bottom:156px}
+ #ticker{max-width:88vw;font-size:12px;top:auto;bottom:max(158px,calc(env(safe-area-inset-bottom) + 148px))}
  .iconBtn{width:38px;height:38px;font-size:16px}
  #locLabel{display:none}
  #hintBar{display:none}
- #interactPrompt{bottom:210px;font-size:13px}
+ #interactPrompt{bottom:max(210px,calc(env(safe-area-inset-bottom) + 196px));font-size:13px}
 }
-@media (max-width:700px) and (orientation:landscape){ #interactPrompt{bottom:96px} }
+@media (max-width:700px) and (orientation:landscape){
+ #interactPrompt{bottom:max(92px,calc(env(safe-area-inset-bottom) + 84px))}
+ body.touch #speedo{right:max(185px,calc(env(safe-area-inset-right) + 175px));bottom:max(18px,env(safe-area-inset-bottom));width:96px;height:96px}
+}

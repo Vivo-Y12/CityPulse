@@ -298,6 +298,12 @@ function updateHUD(){
   el('driveMeters').style.display=driving?'block':'none';
   el('speedo').style.display=driving?'flex':'none';
   el('jobBadge').style.display=JOB.active?'inline-block':'none';
+  var wb=el('wantedBadge');
+  if(wb){
+    var wLvl=G.wanted||0;
+    if(wLvl>0){wb.style.display='block';wb.textContent='★'.repeat(wLvl);}
+    else wb.style.display='none';
+  }
   if(driving&&P.vehicle){
     var v=P.vehicle;
     el('fuelBar').style.width=Math.round(v.fuel*100)+'%';
@@ -727,16 +733,86 @@ function updateTouchMode(){
 /* ---------- UI binding ---------- */
 function bindHold(id,down,up){
   var b=el(id);if(!b)return;
+  var activePid=null;
   b.addEventListener('pointerdown',function(e){
     e.preventDefault();
+    activePid=e.pointerId;
+    try{b.setPointerCapture(e.pointerId);}catch(err){}
     b.classList.add('held');
     if(down)down();
   });
-  function end(e){b.classList.remove('held');if(up)up();}
+  function end(e){
+    if(activePid!==null&&e&&e.pointerId!==undefined&&e.pointerId!==activePid)return;
+    activePid=null;
+    b.classList.remove('held');
+    if(up)up();
+  }
   b.addEventListener('pointerup',end);
   b.addEventListener('pointercancel',end);
-  b.addEventListener('pointerleave',end);
+  b.addEventListener('lostpointercapture',end);
   b.addEventListener('contextmenu',function(e){e.preventDefault();});
+}
+function renderDealerMenu(){
+  var list=el('dealerList'),bal=el('dealerMoney');
+  if(!list||typeof DEALER_CARS==='undefined')return;
+  if(bal)bal.textContent=fmtMoney(G.money);
+  list.innerHTML='';
+  var owned=G.ownedCars||['hatch'];
+  DEALER_CARS.forEach(function(car){
+    var isOwned=owned.indexOf(car.id)>=0;
+    var isActive=(G.activeCarId||'hatch')===car.id;
+    var hex='#'+car.color.toString(16).padStart(6,'0');
+    var row=document.createElement('div');
+    row.className='dealerRow'+(isActive?' active':'');
+    var meta=document.createElement('div');meta.className='dealerMeta';
+    var sw=document.createElement('span');sw.className='dealerSwatch';sw.style.background=hex;
+    var info=document.createElement('div');info.className='dealerInfo';
+    var nm=document.createElement('b');nm.textContent=car.name;
+    var sm=document.createElement('small');
+    sm.textContent='Top '+Math.round(car.maxSpeed*2.237)+' mph · Accel '+car.accel.toFixed(1)+' · '+car.desc;
+    info.appendChild(nm);info.appendChild(sm);
+    meta.appendChild(sw);meta.appendChild(info);
+    var btn=document.createElement('button');
+    if(isActive){
+      btn.className='dealerBtn active';btn.textContent='Active';btn.disabled=true;
+    }else if(isOwned){
+      btn.className='dealerBtn drive';btn.textContent='Drive';
+    }else{
+      btn.className='dealerBtn';btn.textContent='Buy '+fmtMoney(car.price);
+      if(G.money<car.price)btn.disabled=true;
+    }
+    btn.addEventListener('click',function(){buyOrSelectDealerCar(car.id);});
+    row.appendChild(meta);row.appendChild(btn);
+    list.appendChild(row);
+  });
+}
+function buyOrSelectDealerCar(carId){
+  if(typeof dealerCarById!=='function'||typeof swapOwnedCar!=='function')return;
+  var car=dealerCarById(carId);
+  if(!Array.isArray(G.ownedCars))G.ownedCars=['hatch'];
+  if(G.ownedCars.indexOf(car.id)<0){
+    if(G.money<car.price){showToast('💷 Need '+fmtMoney(car.price)+' for '+car.name);return;}
+    G.money-=car.price;
+    G.ownedCars.push(car.id);
+    auCash();
+    showToast('🎉 Purchased '+car.name+' −'+fmtMoney(car.price));
+  }else{
+    auDing();
+    showToast('🚗 Switched to '+car.name+' (parked outside)');
+  }
+  swapOwnedCar(car.id,true);
+  saveProgress();
+  updateHUD();
+  renderDealerMenu();
+}
+function openDealerMenu(){
+  if(!G.started)return;
+  clearStuckInput();
+  renderDealerMenu();
+  el('dealerMenu').classList.add('on');
+}
+function closeDealerMenu(){
+  el('dealerMenu').classList.remove('on');
 }
 function setSound(on){
   G.soundOn=on;
@@ -749,7 +825,7 @@ function togglePause(force){
   G.paused=force!==undefined?force:!G.paused;
   el('pauseMenu').classList.toggle('on',G.paused);
   G._forceRender=true;
-  if(G.paused){engineUpdate(0,false);saveProgress();}
+  if(G.paused){closeDealerMenu();engineUpdate(0,false);saveProgress();}
 }
 function startGame(){
   if(G.started)return;
@@ -801,6 +877,8 @@ function bindUI(){
   el('btnResume').addEventListener('click',function(){togglePause(false);});
   el('btnHelp2').addEventListener('click',function(){el('helpMenu').classList.add('on');});
   el('btnCloseHelp').addEventListener('click',function(){el('helpMenu').classList.remove('on');});
+  el('btnCloseDealer').addEventListener('click',closeDealerMenu);
+  el('dealerMenu').addEventListener('click',function(e){if(e.target===el('dealerMenu'))closeDealerMenu();});
   el('btnExportSave').addEventListener('click',exportSave);
   el('btnImportSave').addEventListener('click',function(){el('saveFileInput').value='';el('saveFileInput').click();});
   el('saveFileInput').addEventListener('change',function(e){
@@ -809,6 +887,7 @@ function bindUI(){
   });
   el('btnRestart').addEventListener('click',function(){try{localStorage.removeItem(SAVE_KEY);}catch(e){} location.reload();});
   el('btnQuit').addEventListener('click',function(){
+    closeDealerMenu();
     togglePause(false);
     G.started=false;
     G._forceRender=true;
@@ -938,33 +1017,45 @@ function bindUI(){
     camDist=clamp(camDist+e.deltaY*0.01,3,17);
   },{passive:false});
   canvas.addEventListener('contextmenu',function(e){e.preventDefault();});
-  /* virtual joystick */
+  /* virtual joystick (deadzone + smooth curve + pointer-capture safety) */
   var joyBase=el('joyBase'),joyKnob=el('joyKnob');
   var joyId=null;
   function joyMove(e){
     var r=joyBase.getBoundingClientRect();
     var cx=r.left+r.width/2,cy=r.top+r.height/2;
     var dx=e.clientX-cx,dy=e.clientY-cy;
-    var len=Math.hypot(dx,dy),max=42;
-    if(len>max){dx=dx/len*max;dy=dy/len*max;}
-    joy.x=dx/max;joy.y=dy/max;
-    joyKnob.style.transform='translate('+dx+'px,'+dy+'px)';
+    var max=Math.max(36,r.width*0.36);
+    var len=Math.hypot(dx,dy);
+    if(len>max){dx=dx/len*max;dy=dy/len*max;len=max;}
+    var nx=dx/max,ny=dy/max,mag=len/max,dead=0.10;
+    if(mag<dead){joy.x=0;joy.y=0;}
+    else{
+      var scaled=(mag-dead)/(1-dead);
+      var curved=scaled*scaled*0.45+scaled*0.55;
+      joy.x=(nx/mag)*curved;
+      joy.y=(ny/mag)*curved;
+    }
+    joyKnob.style.transform='translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px)';
   }
   joyBase.addEventListener('pointerdown',function(e){
     e.preventDefault();joyId=e.pointerId;
-    joyBase.setPointerCapture(e.pointerId);
+    try{joyBase.setPointerCapture(e.pointerId);}catch(err){}
+    joyBase.classList.add('active');
     joy.active=true;joyMove(e);
   });
   joyBase.addEventListener('pointermove',function(e){
     if(e.pointerId===joyId&&joy.active)joyMove(e);
   });
   function joyEnd(e){
-    if(e.pointerId!==joyId)return;
+    if(e&&e.pointerId!==undefined&&e.pointerId!==joyId)return;
     joyId=null;joy.active=false;joy.x=0;joy.y=0;
+    joyBase.classList.remove('active');
     joyKnob.style.transform='translate(0px,0px)';
   }
   joyBase.addEventListener('pointerup',joyEnd);
   joyBase.addEventListener('pointercancel',joyEnd);
+  joyBase.addEventListener('lostpointercapture',joyEnd);
+  joyBase.addEventListener('contextmenu',function(e){e.preventDefault();});
 }
 /* ---------- main loop ---------- */
 var lastNow=performance.now();
@@ -1031,6 +1122,8 @@ function serializeSave(){
     version:SAVE_VERSION,savedAt:new Date().toISOString(),
     money:G.money,energy:G.energy,clockMin:G.clockMin,quality:G.quality,soundOn:G.soundOn,
     volume:G.volume!==undefined?G.volume:0.55,timeScale:G.timeScale,trafficDensity:G.trafficDensity,
+    ownedCars:Array.isArray(G.ownedCars)?G.ownedCars.slice():['hatch'],
+    activeCarId:G.activeCarId||'hatch',
     x:pp.x,z:pp.z,heading:P.heading,
     gps:gpsPin?{x:gpsPin.x,z:gpsPin.z}:null
   };
@@ -1053,6 +1146,21 @@ function applySaveData(d){
   if(isFinite(d.volume)){G.volume=clamp(d.volume,0,1);var rv=el('rngVolume');if(rv)rv.value=Math.round(G.volume*100);}
   if(isFinite(d.timeScale)&&(d.timeScale===1.2||d.timeScale===3||d.timeScale===8)){G.timeScale=d.timeScale;var st=el('selTime');if(st)st.value=String(d.timeScale);}
   if(isFinite(d.trafficDensity)&&d.trafficDensity>=1&&d.trafficDensity<=3){G.trafficDensity=Math.round(d.trafficDensity);var rt=el('rngTraffic');if(rt)rt.value=String(d.trafficDensity);}
+  if(Array.isArray(d.ownedCars)&&typeof DEALER_CARS!=='undefined'){
+    var validIds=DEALER_CARS.map(function(c){return c.id;});
+    var cleaned=['hatch'];
+    for(var oi=0;oi<d.ownedCars.length;oi++){
+      var cid=d.ownedCars[oi];
+      if(typeof cid==='string'&&validIds.indexOf(cid)>=0&&cleaned.indexOf(cid)<0)cleaned.push(cid);
+    }
+    G.ownedCars=cleaned;
+  }
+  if(typeof d.activeCarId==='string'&&Array.isArray(G.ownedCars)&&G.ownedCars.indexOf(d.activeCarId)>=0){
+    G.activeCarId=d.activeCarId;
+    if(typeof swapOwnedCar==='function'&&window.__playerCar&&window.__playerCar.carId!==G.activeCarId){
+      swapOwnedCar(G.activeCarId,false);
+    }
+  }
   if(d.gps===null)gpsPin=null;
   else if(d.gps&&isFinite(d.gps.x)&&isFinite(d.gps.z))gpsPin={x:clamp(d.gps.x,-AVENUE_EDGE,AVENUE_EDGE),z:clamp(d.gps.z,-AVENUE_EDGE,AVENUE_EDGE)};
   if(PLAYER_GROUP&&isFinite(d.x)&&isFinite(d.z)){
