@@ -106,6 +106,7 @@ function makeReflMaterial(mat,strength,distort,dryBase){ /* dryBase: reflection 
 }
 var _reflFrame=0;
 function reflResizeCheck(force){
+  if(Q_TIER&&!Q_TIER.refl)return;
   var dbw=renderer.domElement.width||640, dbh=renderer.domElement.height||360;
   var sc=Q_TIER?Q_TIER.refl:0.18;
   var w=Math.max(256,Math.min(1024,Math.round(dbw*sc)));
@@ -114,9 +115,15 @@ function reflResizeCheck(force){
 }
 function updateReflection(){
   if(!seaMesh)return;
+  if(Q_TIER&&!Q_TIER.refl){
+    REFL_U.uReflWet.value=0;
+    REFL_U.tReflect.value=_reflDummyTex;
+    return;
+  }
   REFL_U.uReflWet.value=G.wxIntensity||0;
   if((_reflFrame++%120)===0)reflResizeCheck(false);
   if(Q_TIER&&Q_TIER.reflEvery>1&&(_reflFrame%Q_TIER.reflEvery)!==0)return; /* low tiers refresh reflections at a reduced rate; the stale target keeps sampling */
+  REFL_U.tReflect.value=reflectRT.texture;
   camera.updateMatrixWorld();
   _rp.set(0,0,0);
   _cp.setFromMatrixPosition(camera.matrixWorld);
@@ -277,7 +284,16 @@ function renderFrame(){
   renderer.render(bloomQuadScene,bloomQuadCam);
 }
 function bloomBGFwd(v){ var x=v*renderer.toneMappingExposure; x=(x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14); if(x<0)x=0; if(x>1)x=1; return x<=0.0031308?x*12.92:1.055*Math.pow(x,1/2.4)-0.055; }
-function bloomBGInvChan(t){ var lo=0,hi=4; for(var i=0;i<28;i++){ var mid=(lo+hi)/2; if(bloomBGFwd(mid)<t)lo=mid; else hi=mid; } return (lo+hi)/2; }
+function bloomBGInvChan(t){
+  if(t<=0)return 0;
+  if(t>=0.9999)return 4;
+  var ex=renderer.toneMappingExposure||1;
+  var y=t<=0.04045?t/12.92:Math.pow((t+0.055)/1.055,2.4);
+  var a=2.51-2.43*y, b=0.03-0.59*y, c=-0.14*y;
+  if(Math.abs(a)<1e-6)return clamp((-c/b)/ex,0,4);
+  var disc=Math.max(0,b*b-4*a*c);
+  return clamp(((-b+Math.sqrt(disc))/(2*a))/ex,0,4);
+}
 function bloomBGInv(col){ /* undo composite ACES+sRGB for the clear colour so the sky displays as authored (direct path bypassed tonemapping for clear) */
   if(!Q_TIER||!Q_TIER.bloom)return col;
   col.r=bloomBGInvChan(col.r); col.g=bloomBGInvChan(col.g); col.b=bloomBGInvChan(col.b);
@@ -384,25 +400,7 @@ function ctex(w,h,draw,repeat){
   if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;}
   t.anisotropy=2;return t;
 }
-var asphaltTex=ctex(256,256,function(x,w,h){
-  x.fillStyle='#33363c';x.fillRect(0,0,w,h);
-  for(var i=0;i<4200;i++){x.fillStyle='rgba('+(Math.random()<.5?'255,255,255':'0,0,0')+','+rnd(.015,.06)+')';x.fillRect(rnd(0,w),rnd(0,h),rnd(1,2),rnd(1,2));}
-  for(var j=0;j<5;j++){x.fillStyle='rgba(0,0,0,'+rnd(.05,.11)+')';x.fillRect(rnd(0,w),rnd(0,h),rnd(24,70),rnd(14,40));}
-  for(var j2=0;j2<6;j2++){x.strokeStyle='rgba(0,0,0,0.13)';x.lineWidth=1;x.beginPath();var px=rnd(0,w),py=rnd(0,h);x.moveTo(px,py);x.lineTo(px+rnd(-44,44),py+rnd(-26,26));x.stroke();}
-},true);
-var paveTex=ctex(256,256,function(x,w,h){
-  x.fillStyle='#a9aeb1';x.fillRect(0,0,w,h);
-  for(var a=0;a<4;a++)for(var b=0;b<4;b++){x.fillStyle='rgba('+(Math.random()<.5?'255,255,255':'0,0,0')+','+rnd(.02,.07)+')';x.fillRect(a*64,b*64,64,64);}
-  for(var i=0;i<1800;i++){x.fillStyle='rgba(0,0,0,'+rnd(.015,.06)+')';x.fillRect(rnd(0,w),rnd(0,h),2,2);}
-  x.strokeStyle='rgba(58,62,66,0.5)';x.lineWidth=2;
-  for(var a2=0;a2<=4;a2++){x.beginPath();x.moveTo(a2*64,0);x.lineTo(a2*64,h);x.stroke();x.beginPath();x.moveTo(0,a2*64);x.lineTo(w,a2*64);x.stroke();}
-},true);
-var grassTex=ctex(256,256,function(x,w,h){
-  x.fillStyle='#527f3c';x.fillRect(0,0,w,h);
-  for(var i=0;i<4200;i++){var g=rnd(75,145)|0;x.fillStyle='rgba('+((g*.5)|0)+','+g+','+((g*.38)|0)+',0.45)';x.fillRect(rnd(0,w),rnd(0,h),1.6,rnd(2,4));}
-  for(var j=0;j<4;j++){x.fillStyle='rgba(30,60,25,0.18)';x.beginPath();x.arc(rnd(0,w),rnd(0,h),rnd(14,34),0,7);x.fill();}
-},true);
-grassTex.repeat.set(40,40);
+var asphaltTex=null, paveTex=null, grassTex=null; /* populated with PBR textures in 08-photos.js */
 
 function textTexture(text,bg,fg,w,h,fontPx,sub){
   return ctex(w||512,h||96,function(x,W,H){
@@ -620,7 +618,7 @@ function dynAssign(rec){
   }
   var b=dynBucket(g,m),grew=null;
   if(b.parts.length>=b.cap){
-    var oldIM=b.im;grew=dynGrow(b);scene.remove(oldIM);scene.add(grew);
+    var oldIM=b.im;grew=dynGrow(b);scene.remove(oldIM);if(oldIM)oldIM.dispose();scene.add(grew);
   }
   rec.slot=b.parts.length;b.parts.push(rec);rec.bucket=b;rec.key=k;
 }
@@ -686,6 +684,9 @@ function audioInit(){
   AU.rainGain=loopNoise('lowpass',1800,0);               // rain
   AU.rainGain.gain.value=0;
 }
+function audioResume(){
+  if(AU.ctx&&AU.ctx.state==='suspended'){try{AU.ctx.resume();}catch(e){}}
+}
 function auGain(){return G.soundOn?1:0;}
 function tone(freq,dur,type,vol,slideTo,when){
   if(!AU.ctx)return;var ctx=AU.ctx,t=ctx.currentTime+(when||0);
@@ -731,7 +732,7 @@ function engineStart(){
   AU.engine={o:o,o2:o2,f:f,g:g};
 }
 function engineUpdate(rpm01,on){
-  if(!AU.engine)return;var e=AU.engine,t=AU.ctx.currentTime;
+  if(!AU.engine||!AU.ctx||AU.ctx.state!=='running')return;var e=AU.engine,t=AU.ctx.currentTime;
   var fr=48+rpm01*150;
   e.o.frequency.setTargetAtTime(fr,t,0.08);e.o2.frequency.setTargetAtTime(fr/2,t,0.08);
   e.f.frequency.setTargetAtTime(350+rpm01*900,t,0.1);
@@ -751,7 +752,7 @@ function sirenKill(veh){
   veh._siren=null;
 }
 function sirenUpdate(veh,camPos,time){
-  if(!veh._siren)return;var s=veh._siren;
+  if(!veh._siren||!AU.ctx||AU.ctx.state!=='running')return;var s=veh._siren;
   var d=dist2d(veh.group.position.x,veh.group.position.z,camPos.x,camPos.z);
   var v=clamp(1-d/150,0,1)*0.11*auGain();
   s.g.gain.setTargetAtTime(v,AU.ctx.currentTime,0.1);
@@ -790,6 +791,7 @@ function onResize(){
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
   reflResizeCheck(true); bloomResize(); /* reflection/bloom targets follow the canvas immediately */
+  G._forceRender=true;
 }
 addEventListener('resize',onResize);
 
@@ -800,7 +802,7 @@ addEventListener('resize',onResize);
    grade grain and texture anisotropy all change per tier.
    Auto = a sensible per-device default, then the loop ladder steps down under load. */
 var QT={
-  low:     {pr:1,   shadow:0,    shadowType:THREE.PCFShadowMap,     refl:0.18, reflEvery:3, bloom:0, bloomStrength:0,    vol:0,   grain:1,   aniso:1,  msaa:0, rain:0.45},
+  low:     {pr:1,   shadow:0,    shadowType:THREE.PCFShadowMap,     refl:0,    reflEvery:0, bloom:0, bloomStrength:0,    vol:0,   grain:1,   aniso:1,  msaa:0, rain:0.45},
   medium:  {pr:1.25,shadow:1024, shadowType:THREE.PCFShadowMap,     refl:0.35, reflEvery:2, bloom:3, bloomStrength:0.5,  vol:0,   grain:1,   aniso:2,  msaa:0, rain:0.7},
   high:    {pr:1.5, shadow:2048, shadowType:THREE.PCFShadowMap,     refl:0.6,  reflEvery:1, bloom:4, bloomStrength:0.55, vol:1,   grain:1,   aniso:4,  msaa:2, rain:1},
   veryhigh:{pr:2,   shadow:2048, shadowType:THREE.PCFSoftShadowMap, refl:0.8,  reflEvery:1, bloom:4, bloomStrength:0.55, vol:1.15,grain:1.15,aniso:8,  msaa:4, rain:1},
@@ -808,6 +810,7 @@ var QT={
   extreme: {pr:3,   shadow:4096, shadowType:THREE.PCFSoftShadowMap, refl:1.0,  reflEvery:1, bloom:4, bloomStrength:0.7,  vol:1.5, grain:1.5, aniso:16, msaa:4, rain:1}
 };
 var Q_TIER=QT.low;
+var _qPrev={shadowOn:null,shadowType:null,aniso:null,reflOn:null,msaa:null};
 function setBloomMSAA(n){
   if(n>0&&!(renderer.capabilities.isWebGL2&&typeof THREE.WebGLMultisampleRenderTarget==='function'))n=0;
   if((bloomSceneRT.samples||0)===n)return;
@@ -822,22 +825,36 @@ function applyQuality(level){
   if(!QT[level])level='low';
   var t=QT[level]; Q_TIER=t; G.qualityLevel=level;
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,t.pr));
-  if(t.shadow>0){
+  var shadowOn=t.shadow>0;
+  if(shadowOn){
     renderer.shadowMap.enabled=true; renderer.shadowMap.type=t.shadowType; sun.castShadow=true;
     if(sun.shadow.mapSize.x!==t.shadow){ sun.shadow.mapSize.set(t.shadow,t.shadow); if(sun.shadow.map){sun.shadow.map.dispose(); sun.shadow.map=null;} }
   }else{
     renderer.shadowMap.enabled=false; sun.castShadow=false;
   }
+  var reflOn=t.refl>0;
+  if(reflOn&&_qPrev.reflOn!==true)_reflFrame=0;
   setBloomMSAA(t.msaa);
   var maxA=renderer.capabilities.getMaxAnisotropy?renderer.capabilities.getMaxAnisotropy():1;
   var an=Math.min(t.aniso,maxA);
-  /* materials that need recompile when shadows/MSAA/anisotropy change: ALL of them —
-     MeshStandardMaterial surfaces (roads/sea/deck) included, otherwise a
-     low-boot session switching up keeps shadow-less programs forever */
-  scene.traverse(function(o){
-    if(o.material){ var ms=Array.isArray(o.material)?o.material:[o.material];
-      for(var mi=0;mi<ms.length;mi++){ if(ms[mi]){ ms[mi].needsUpdate=true; var mm=ms[mi]; ['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap'].forEach(function(k){ var tx=mm[k]; if(tx){ tx.anisotropy=an; tx.needsUpdate=true; } }); } } }
-  });
+  var needMatRecompile=_qPrev.shadowOn!==shadowOn||_qPrev.shadowType!==t.shadowType||_qPrev.msaa!==t.msaa;
+  var needAniso=_qPrev.aniso!==an;
+  if(needMatRecompile||needAniso){
+    scene.traverse(function(o){
+      if(!o.material)return;
+      var ms=Array.isArray(o.material)?o.material:[o.material];
+      for(var mi=0;mi<ms.length;mi++){
+        var mm=ms[mi]; if(!mm)continue;
+        if(needMatRecompile)mm.needsUpdate=true;
+        if(needAniso){
+          ['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap'].forEach(function(k){
+            var tx=mm[k]; if(tx&&tx.anisotropy!==an){ tx.anisotropy=an; tx.needsUpdate=true; }
+          });
+        }
+      }
+    });
+  }
+  _qPrev={shadowOn:shadowOn,shadowType:t.shadowType,aniso:an,reflOn:reflOn,msaa:t.msaa};
   onResize();
 }
 function detectQuality(){

@@ -748,6 +748,7 @@ function togglePause(force){
   if(!G.started)return;
   G.paused=force!==undefined?force:!G.paused;
   el('pauseMenu').classList.toggle('on',G.paused);
+  G._forceRender=true;
   if(G.paused){engineUpdate(0,false);saveProgress();}
 }
 function startGame(){
@@ -759,8 +760,9 @@ function startGame(){
   applyTrafficDensity();
   applyQuality(detectQuality());
   audioInit();
-  if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();
+  audioResume();
   G.started=true;
+  G._forceRender=true;
   el('menuScreen').style.display='none';
   el('hud').classList.add('on');
   camYaw=-0.65;camPitch=0.34;camDist=7.5;
@@ -784,11 +786,11 @@ function bindUI(){
   el('btnSound2').addEventListener('click',function(){
     audioInit();
     setSound(!G.soundOn);
-    if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();
+    audioResume();
   });
   el('btnSound').addEventListener('click',function(){
     audioInit();setSound(!G.soundOn);
-    if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();
+    audioResume();
   });
   el('btnPause').addEventListener('click',function(){togglePause();});
   el('rngVolume').addEventListener('input',function(e){
@@ -799,10 +801,17 @@ function bindUI(){
   el('btnResume').addEventListener('click',function(){togglePause(false);});
   el('btnHelp2').addEventListener('click',function(){el('helpMenu').classList.add('on');});
   el('btnCloseHelp').addEventListener('click',function(){el('helpMenu').classList.remove('on');});
+  el('btnExportSave').addEventListener('click',exportSave);
+  el('btnImportSave').addEventListener('click',function(){el('saveFileInput').value='';el('saveFileInput').click();});
+  el('saveFileInput').addEventListener('change',function(e){
+    var f=e.target.files&&e.target.files[0];
+    if(f)importSaveFile(f);
+  });
   el('btnRestart').addEventListener('click',function(){try{localStorage.removeItem(SAVE_KEY);}catch(e){} location.reload();});
   el('btnQuit').addEventListener('click',function(){
     togglePause(false);
     G.started=false;
+    G._forceRender=true;
     el('hud').classList.remove('on');
     el('menuScreen').style.display='flex';
     engineUpdate(0,false);
@@ -874,7 +883,7 @@ function bindUI(){
   });
   /* touch buttons */
   bindHold('tInteract',function(){
-    if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();
+    audioResume();
     P.currentInteract=computeInteract();
     doInteract();
   });
@@ -1008,36 +1017,44 @@ function loop(now){
       if(G.started){saveTimer-=dt;if(saveTimer<=0){saveTimer=5;saveProgress();}}
     }
   }
-  syncDynamicInstances();
-  renderFrame(); /* reflections -> HDR scene -> bloom composite (direct render at low quality) */
+  if(!G.paused||G._forceRender){
+    G._forceRender=false;
+    syncDynamicInstances();
+    renderFrame(); /* reflections -> HDR scene -> bloom composite (direct render at low quality) */
+  }
 }
-/* ---------- persistent progress (localStorage) ---------- */
-var SAVE_KEY='citypulse-save-v1',saveTimer=5;
+/* ---------- persistent progress (localStorage + JSON export/import) ---------- */
+var SAVE_KEY='citypulse-save-v1',SAVE_VERSION=1,saveTimer=5;
+function serializeSave(){
+  var pp=playerPos();
+  return {
+    version:SAVE_VERSION,savedAt:new Date().toISOString(),
+    money:G.money,energy:G.energy,clockMin:G.clockMin,quality:G.quality,soundOn:G.soundOn,
+    volume:G.volume!==undefined?G.volume:0.55,timeScale:G.timeScale,trafficDensity:G.trafficDensity,
+    x:pp.x,z:pp.z,heading:P.heading,
+    gps:gpsPin?{x:gpsPin.x,z:gpsPin.z}:null
+  };
+}
 function saveProgress(){
   if(!G.started&&!PLAYER_GROUP)return;
-  try{
-    var pp=playerPos();
-    localStorage.setItem(SAVE_KEY,JSON.stringify({
-      money:G.money,energy:G.energy,clockMin:G.clockMin,quality:G.quality,soundOn:G.soundOn,
-      volume:G.volume!==undefined?G.volume:0.55,timeScale:G.timeScale,trafficDensity:G.trafficDensity,
-      x:pp.x,z:pp.z,heading:P.heading,
-      gps:gpsPin?{x:gpsPin.x,z:gpsPin.z}:null
-    }));
-  }catch(e){}
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(serializeSave()));}catch(e){}
 }
-function loadProgress(){
-  var d=null;
-  try{d=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');}catch(e){}
+function applySaveData(d){
   if(!d||typeof d!=='object')return false;
+  if(d.version!==undefined&&(!Number.isInteger(d.version)||d.version<1||d.version>SAVE_VERSION))return false;
   if(isFinite(d.money))G.money=Math.max(0,Math.round(Number(d.money)));
   if(isFinite(d.energy))G.energy=clamp(d.energy,0,100);
   if(isFinite(d.clockMin)&&d.clockMin>=0)G.clockMin=Number(d.clockMin)%525600; /* stays inside a valid calendar year */
-  if(d.quality&&el('selQuality')&&['low','medium','high','veryhigh','ultra','extreme','auto'].indexOf(d.quality)>=0){el('selQuality').value=d.quality;G.quality=d.quality;}
+  if(d.quality&&['low','medium','high','veryhigh','ultra','extreme','auto'].indexOf(d.quality)>=0){
+    G.quality=d.quality;
+    var sq=el('selQuality');if(sq)sq.value=d.quality;
+  }
   if(typeof d.soundOn==='boolean')G.soundOn=d.soundOn;
   if(isFinite(d.volume)){G.volume=clamp(d.volume,0,1);var rv=el('rngVolume');if(rv)rv.value=Math.round(G.volume*100);}
   if(isFinite(d.timeScale)&&(d.timeScale===1.2||d.timeScale===3||d.timeScale===8)){G.timeScale=d.timeScale;var st=el('selTime');if(st)st.value=String(d.timeScale);}
-  if(isFinite(d.trafficDensity)&&d.trafficDensity>=1&&d.trafficDensity<=3){G.trafficDensity=Math.round(d.trafficDensity);var rt=el('rngTraffic');if(rt)rt.value=String(G.trafficDensity);}
-  if(d.gps&&isFinite(d.gps.x)&&isFinite(d.gps.z))gpsPin={x:clamp(d.gps.x,-AVENUE_EDGE,AVENUE_EDGE),z:clamp(d.gps.z,-AVENUE_EDGE,AVENUE_EDGE)};
+  if(isFinite(d.trafficDensity)&&d.trafficDensity>=1&&d.trafficDensity<=3){G.trafficDensity=Math.round(d.trafficDensity);var rt=el('rngTraffic');if(rt)rt.value=String(d.trafficDensity);}
+  if(d.gps===null)gpsPin=null;
+  else if(d.gps&&isFinite(d.gps.x)&&isFinite(d.gps.z))gpsPin={x:clamp(d.gps.x,-AVENUE_EDGE,AVENUE_EDGE),z:clamp(d.gps.z,-AVENUE_EDGE,AVENUE_EDGE)};
   if(PLAYER_GROUP&&isFinite(d.x)&&isFinite(d.z)){
     var lx=clamp(d.x,-180,180),lz=clamp(d.z,-180,180),onBridge=false;
     if(lz>120&&lz<138){for(var bi7=0;bi7<4;bi7++)if(Math.abs(lx-ROADS[bi7])<roadHalf(bi7)+1)onBridge=true;}
@@ -1048,23 +1065,56 @@ function loadProgress(){
   }
   return true;
 }
+function loadProgress(){
+  var d=null;
+  try{d=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');}catch(e){}
+  return applySaveData(d);
+}
+function exportSave(){
+  try{
+    var blob=new Blob([JSON.stringify(serializeSave(),null,2)],{type:'application/json'});
+    var url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='citypulse-save.json';
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(url);},1000);
+    showToast('💾 Save exported');
+  }catch(e){showToast('⚠️ Could not export save');}
+}
+function importSaveFile(file){
+  if(file.size>1024*1024){showToast('⚠️ Save file too large');return;}
+  var reader=new FileReader();
+  reader.onload=function(){
+    var d=null;
+    try{d=JSON.parse(String(reader.result||''));}catch(e){}
+    if(!applySaveData(d)){showToast('⚠️ Invalid save file');return;}
+    applyQuality(detectQuality());
+    setSound(G.soundOn);
+    applyTrafficDensity();
+    saveProgress();
+    updateHUD();drawMinimap();
+    G._forceRender=true;
+    showToast('✅ Save imported');
+  };
+  reader.onerror=function(){showToast('⚠️ Could not read save file');};
+  reader.readAsText(file);
+}
 function initGame(){
-  G.elapsed=0;window.ELAPSED=0;
+  G.elapsed=0;window.ELAPSED=0;G._forceRender=true;
   G.wxIntensity=0;G.nextWx=rnd(60,130);G.weather='clear';
   G.eventTimer=65;G.fpsAvg=16;G._autoDropped=false;G._autoLow=false;G.lowQTimer=0;
-  applyQuality(detectQuality());
   buildGround();
   buildTrafficLights();
   buildBlocks();
   buildSpecials();
   buildLampsAndTrees();
   flushInstanced(); /* static instanced batches -> InstancedMeshes (after all city builders) */
-  getMapBase(); getMapBase(true); /* pre-render both map bases (round minimap + square big map) at load, not on a HUD tick */
+  getMapBase(); /* pre-render shared map base at load, not on a HUD tick */
   buildPedGraph();
   spawnTrafficAndParked();
   spawnPeds();
   createPlayer();
-  if(loadProgress()){el('btnPlay').textContent='\u25B6 Continue CityPulse Game';applyQuality(detectQuality());}
+  if(loadProgress())el('btnPlay').textContent='\u25B6 Continue CityPulse Game';
+  applyQuality(detectQuality()); /* single boot pass after meshes and saved tier exist */
   PLAYER_POS.copy(playerPos());
   camTargetSmooth.copy(playerPos());
   bindUI();

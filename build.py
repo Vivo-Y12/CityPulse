@@ -29,7 +29,8 @@ def repl(m):
     return '<script>\n' + scripts[len(replaced)-1] + '\n</script>'
 out2 = pattern.sub(repl, out)
 assert len(replaced) == len(scripts), f'expected {len(scripts)} script tags, found {len(replaced)}: {replaced}'
-assert 'src/' not in out2.split('</body>')[0].split('<script')[-1] or True
+assert '<script src="src/' not in out2, 'uninlined src/ script tag remains'
+assert '<link rel="stylesheet" href="src/' not in out2, 'uninlined src/ stylesheet remains'
 
 dest = root / 'citypulse-game.html'
 dest.write_text(out2, encoding='utf-8')
