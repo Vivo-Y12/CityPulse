@@ -223,16 +223,18 @@ function startFire(){
   }});
   return true;
 }
+var _hoseA=new THREE.Vector3(),_hoseC=new THREE.Vector3(),_hoseDir=new THREE.Vector3(),_hoseUp=new THREE.Vector3(0,1,0);
 function showHose(truck,b){
   if(!hoseMesh){
     hoseMesh=new THREE.Mesh(GEO.cyl,pmat(0xe8cf6a));hoseMesh.visible=false;scene.add(hoseMesh);
   }
-  var a=new THREE.Vector3(truck.group.position.x,1.1,truck.group.position.z);
-  var c=new THREE.Vector3(b.doorSX,2.2,b.doorSZ);
-  var dir=c.clone().sub(a);var len=dir.length();
-  hoseMesh.position.copy(a).add(c).multiplyScalar(0.5);
+  _hoseA.set(truck.group.position.x,1.1,truck.group.position.z);
+  _hoseC.set(b.doorSX,2.2,b.doorSZ);
+  _hoseDir.subVectors(_hoseC,_hoseA);
+  var len=_hoseDir.length();
+  hoseMesh.position.addVectors(_hoseA,_hoseC).multiplyScalar(0.5);
   hoseMesh.scale.set(0.16,len,0.16);
-  hoseMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  hoseMesh.quaternion.setFromUnitVectors(_hoseUp,_hoseDir.normalize());
   hoseMesh.visible=true;
 }
 function updateFire(dt){

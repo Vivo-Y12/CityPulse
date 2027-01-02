@@ -390,15 +390,24 @@ function buildTrafficLights(){
     EW:{red:sigIM(TL_RED_ON,acc.onEW.red),amber:sigIM(TL_AMB_ON,acc.onEW.amber),green:sigIM(TL_GRN_ON,acc.onEW.green)}
   };
 }
+var _tlLastNS=null,_tlLastEW=null;
 function updateTrafficLights(){
   if(!TL_ON_IMS)return;
   var ph=phaseAt(G.elapsed||0);
-  ['NS','EW'].forEach(function(ax){
-    var st=ph[ax.toLowerCase()],ims=TL_ON_IMS[ax];
-    ims.red.forEach(function(im){im.visible=(st==='red');});
-    ims.amber.forEach(function(im){im.visible=(st==='amber');});
-    ims.green.forEach(function(im){im.visible=(st==='green');});
-  });
+  if(ph.ns!==_tlLastNS){
+    _tlLastNS=ph.ns;
+    var ns=TL_ON_IMS.NS,i;
+    for(i=0;i<ns.red.length;i++)ns.red[i].visible=(ph.ns==='red');
+    for(i=0;i<ns.amber.length;i++)ns.amber[i].visible=(ph.ns==='amber');
+    for(i=0;i<ns.green.length;i++)ns.green[i].visible=(ph.ns==='green');
+  }
+  if(ph.ew!==_tlLastEW){
+    _tlLastEW=ph.ew;
+    var ew=TL_ON_IMS.EW,j;
+    for(j=0;j<ew.red.length;j++)ew.red[j].visible=(ph.ew==='red');
+    for(j=0;j<ew.amber.length;j++)ew.amber[j].visible=(ph.ew==='amber');
+    for(j=0;j<ew.green.length;j++)ew.green[j].visible=(ph.ew==='green');
+  }
 }
 
 /* ---- buildings ---- */
@@ -418,7 +427,6 @@ var SHOP_LIST=[
 var shopNameIdx=0;
 function nextShop(){
   var s=SHOP_LIST[shopNameIdx%SHOP_LIST.length];shopNameIdx++;
-  while(SR()<0.0)shopNameIdx++;
   return s;
 }
 var signTexCache={};

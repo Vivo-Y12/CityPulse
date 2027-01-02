@@ -36,6 +36,7 @@ function cycleCamera(){
   }
   if(P.camPreset===2&&P.state!=='drive')camPitch=0.5;
 }
+var _camTarget=new THREE.Vector3(),_camOff=new THREE.Vector3(),_camDesired=new THREE.Vector3();
 function updateCamera(dt){
   if(P.state==='drive'&&P.camPreset===2&&P.vehicle){
     /* driver's view */
@@ -47,7 +48,7 @@ function updateCamera(dt){
     camTargetSmooth.copy(p);
     return;
   }
-  var target=new THREE.Vector3();
+  var target=_camTarget;
   var pp=playerPos();
   target.set(pp.x,pp.y+1.7,pp.z);
   if(P.state==='drive'&&P.vehicle){
@@ -66,11 +67,11 @@ function updateCamera(dt){
   }
   if(camTargetSmooth.distanceTo(target)>60)camTargetSmooth.copy(target);
   else camTargetSmooth.lerp(target,Math.min(1,dt*11));
-  var off=new THREE.Vector3(
+  var off=_camOff.set(
     Math.sin(camYaw)*Math.cos(camPitch),
     Math.sin(camPitch),
     Math.cos(camYaw)*Math.cos(camPitch)).multiplyScalar(camDist);
-  var desired=new THREE.Vector3().copy(camTargetSmooth).add(off);
+  var desired=_camDesired.copy(camTargetSmooth).add(off);
   /* camera collision: pull the boom in before it enters a building */
   var boomT=1;
   for(var bt3=0.25;bt3<=1.001;bt3+=0.25){
@@ -164,7 +165,7 @@ function updateEnvironment(dt){
   moonBall.position.copy(focus).addScaledVector(moonDir,430);
   moonBall.visible=nf>0.3;
   stars.position.copy(focus);
-  starMat.opacity=nf*0.9*(1-wx)*(1-cloudDim*0);
+  starMat.opacity=nf*0.9*(1-wx);
   if(wx>0.05)starMat.opacity*=Math.max(0,1-wx*1.4);
   /* clouds */
   cloudMat.color.setHex(0xffffff).lerp(_cB.setHex(0x79828e),wx*0.85);
@@ -192,7 +193,7 @@ function updateEnvironment(dt){
   bloomCompositeMat.uniforms.uGrain.value=(0.012+nf*0.010+wx*0.006)*(Q_TIER?Q_TIER.grain:1);
   bloomCompositeMat.uniforms.uGradeTime.value=G.elapsed||0;
   if(window.__lampGlowMat)window.__lampGlowMat.opacity=nf*0.5;
-  if(window.__squareLights)window.__squareLights.forEach(function(pl){pl.intensity=nf*1.15;});
+  if(window.__squareLights){for(var sl=0;sl<window.__squareLights.length;sl++)window.__squareLights[sl].intensity=nf*1.15;}
   for(var bi=0;bi<buildingMats.length;bi++)buildingMats[bi].emissiveIntensity=nf*1.3; /* HDR windows so they bloom at night */
   for(var ni2=0;ni2<nightGlowMats.length;ni2++)nightGlowMats[ni2].emissiveIntensity=nf*1.5;
   headMat.color.setHex(nf>0.35?0xfff3bc:0xd6d6c6);
@@ -230,9 +231,9 @@ function updateEnvironment(dt){
       rainPosAttr.needsUpdate=true;
     }
   }
-  if(AU.rainGain)AU.rainGain.gain.setTargetAtTime(wx*0.15,AU.ctx.currentTime,0.2);
+  if(AU.rainGain&&AU.ctx&&AU.ctx.state==='running')AU.rainGain.gain.setTargetAtTime(wx*0.15,AU.ctx.currentTime,0.2);
   /* birdsong by day */
-  if(G.started&&nf<0.3&&wx<0.3&&AU.ctx){
+  if(G.started&&nf<0.3&&wx<0.3&&AU.ctx&&AU.ctx.state==='running'){
     AU.birdT-=dt;
     if(AU.birdT<=0){auBird();AU.birdT=rnd(4,15);}
   }
@@ -382,7 +383,7 @@ function updateJobCard(force){
 /* ---------- maps: pre-rendered island base + dynamic layer.
    Minimap: large, player-centred at street zoom, north-up, retina-crisp.
    Big map: drag to pan, wheel to zoom at the cursor, double-click/buttons recentre. ---------- */
-var MAP_WORLD_R=215, MAP_BASE=3072, mapBase=null, mapBaseSq=null;
+var MAP_WORLD_R=215, MAP_BASE=IS_MOBILE?2048:3072, mapBase=null;
 var mapView={cx:0,cz:0,r:118};
 var MAP_VIEW_MAX=198; /* square beach edge: at max zoom-out the square city fills the frame edge-to-edge */
 var gpsPin=null,lastPinT=0; /* custom GPS pin dropped by clicking the big map {x,z} */
@@ -456,7 +457,7 @@ function renderMapBase(sq,size){
   ctx.setLineDash([]);
   return cv;
 }
-function getMapBase(sq){ /* one shared 3072px base for both frames (sq kept for call-site compatibility) */ if(!mapBase)mapBase=renderMapBase(true,MAP_BASE); mapBaseSq=mapBase; return mapBase; }
+function getMapBase(sq){ /* one shared base for both frames (sq kept for call-site compatibility) */ if(!mapBase)mapBase=renderMapBase(true,MAP_BASE); return mapBase; }
 function clampMapView(){
   var lim=Math.max(0,MAP_VIEW_MAX-mapView.r);
   mapView.cx=clamp(mapView.cx,-lim,lim); mapView.cz=clamp(mapView.cz,-lim,lim);
@@ -1108,14 +1109,14 @@ function loop(now){
       if(G.started){saveTimer-=dt;if(saveTimer<=0){saveTimer=5;saveProgress();}}
     }
   }
-  if(!G.paused||G._forceRender){
+  if(!G._ctxLost&&(!G.paused||G._forceRender)){
     G._forceRender=false;
     syncDynamicInstances();
     renderFrame(); /* reflections -> HDR scene -> bloom composite (direct render at low quality) */
   }
 }
 /* ---------- persistent progress (localStorage + JSON export/import) ---------- */
-var SAVE_KEY='citypulse-save-v1',SAVE_VERSION=1,saveTimer=5;
+var SAVE_KEY='citypulse-save-v1',SAVE_VERSION=1,saveTimer=5,_lastSaveSig='';
 function serializeSave(){
   var pp=playerPos();
   return {
@@ -1130,7 +1131,13 @@ function serializeSave(){
 }
 function saveProgress(){
   if(!G.started&&!PLAYER_GROUP)return;
-  try{localStorage.setItem(SAVE_KEY,JSON.stringify(serializeSave()));}catch(e){}
+  try{
+    var data=serializeSave();
+    var sig=JSON.stringify([data.money,Math.round(data.energy),Math.round(data.clockMin),data.quality,data.soundOn,data.volume,data.timeScale,data.trafficDensity,data.ownedCars,data.activeCarId,Math.round(data.x*10),Math.round(data.z*10),Math.round(data.heading*100),data.gps]);
+    if(sig===_lastSaveSig)return;
+    localStorage.setItem(SAVE_KEY,JSON.stringify(data));
+    _lastSaveSig=sig;
+  }catch(e){}
 }
 function applySaveData(d){
   if(!d||typeof d!=='object')return false;
@@ -1198,6 +1205,7 @@ function importSaveFile(file){
     applyQuality(detectQuality());
     setSound(G.soundOn);
     applyTrafficDensity();
+    _lastSaveSig='';
     saveProgress();
     updateHUD();drawMinimap();
     G._forceRender=true;

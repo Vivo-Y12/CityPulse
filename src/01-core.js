@@ -67,6 +67,20 @@ scene.fog=new THREE.Fog(0x9fc6e8,120,380);
 var camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.1,900);
 camera.layers.enable(1); /* layer 1: main-camera-only objects, excluded from the reflection pass */
 el('gl').appendChild(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost',function(e){
+  e.preventDefault();
+  G._ctxLost=true;
+  if(typeof showToast==='function')showToast('Graphics paused — restoring display...');
+},false);
+renderer.domElement.addEventListener('webglcontextrestored',function(){
+  G._ctxLost=false;
+  G._forceRender=true;
+  _reflFrame=0;
+  _qPrev={shadowOn:null,shadowType:null,aniso:null,reflOn:null,msaa:null};
+  for(var dbi=0;dbi<DYN_ORDER.length;dbi++)DYN_ORDER[dbi].dirty=true;
+  if(typeof applyQuality==='function')applyQuality(G.qualityLevel||'low');
+  if(typeof showToast==='function')showToast('Display restored');
+},false);
 /* ---- planar reflections: one mirrored pass at plane y=0 (oblique frustum) ----
    updateReflection() renders the scene from a mirrored virtual camera into
    reflectRT before the main render; horizontal PBR surfaces sample it
@@ -248,6 +262,7 @@ function bloomResize(){
   }
 }
 function renderFrame(){
+  if(G._ctxLost)return;
   updateReflection(); /* mirrored pass first: feeds sea/river/wet-road planar reflections */
   if(!Q_TIER.bloom){ renderer.setRenderTarget(null); renderer.render(scene,camera); return; }
   bloomResize();
